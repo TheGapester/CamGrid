@@ -5,7 +5,7 @@
 <title>Cam Grid</title>
 <!-- Backstop: only this page's own script (checksum kept current by scripts/seal-csp.mjs), no network calls, no forms, no plugins. -->
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'sha256-KYUdDw0VAReJpxusGsg34oH9e07fWhKF0T+tgly/4fU='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
+      content="default-src 'none'; script-src 'sha256-88RWk/jybkpUNe2UXD9vKwm2I5IL56TPsgmRTM+UJNw='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { --bg:#0b0b0d; --panel:#16161a; --line:#2a2a31; --text:#e8e8ec; --dim:#8b8b96; --accent:#f0a020; --fav:#ff5c8a; }
@@ -368,8 +368,6 @@
       <button id="updApply" class="primary" hidden>Install update</button>
     </div>
     <p class="hint" id="updStatus"></p>
-    <div class="row"><button id="appUpdApply" class="primary full" hidden>Install app update</button></div>
-    <p class="hint" id="appUpdStatus"></p>
   </section>
   <section>
     <h2>Background</h2>
@@ -438,7 +436,7 @@
 <script>
 // This page's version (x.y.z), and the app level (main.js/preload.js) it needs. Raise UI_VERSION
 // for every published update; raise NEEDS_BRIDGE only when the page needs something new from the app.
-const UI_VERSION = "1.0.0";
+const UI_VERSION = "1.0.1";
 const NEEDS_BRIDGE = 7;
 
 // Address each tile loads; {room} is the room name, {player} picks video-only or the full player.
@@ -1496,45 +1494,35 @@ $("muteAll").onclick = () => {
 /* ================= Over-the-air updates ================= */
 
 const updStatus = t => { $("updStatus").textContent = t; };
-async function checkUpdate() {
-  $("updApply").hidden = true;
+let updAction = null;   // what the button does: install the new app build (it carries the new page too) or just the new page
+async function checkUpdate(offer = false) {
+  $("updApply").hidden = true; updAction = null;
   updStatus("Checking…");
-  const r = await window.cg.updateCheck();
-  if (r.error) { updStatus(`Version ${UI_VERSION}. Couldn't check: ${r.error}.`); return; }
-  if (!r.newer) updStatus(`Up to date (version ${r.current}).`);
-  else if (!r.compatible) updStatus(`Version ${r.latest} is out, but it needs a newer app build: install the app update below.`);
-  else { updStatus(`Version ${r.latest} is available (you have ${r.current}).`); $("updApply").hidden = false; }
+  const [page, app] = await Promise.all([window.cg.updateCheck(), window.cg.appUpdateCheck()]);
+  if (app.newer) { updStatus(`Version ${app.latest} is available (you have ${app.current}).`); updAction = installAppUpdate; }
+  else if (page.newer && page.compatible) { updStatus(`Version ${page.latest} is available (you have ${page.current}).`); updAction = installPageUpdate; }
+  else if (page.newer) updStatus(`Version ${page.latest} is out, but its app build isn't available yet.`);
+  else if (page.error || app.error) updStatus(`Version ${UI_VERSION}. Couldn't check: ${page.error || app.error}.`);
+  else updStatus(`Up to date (version ${page.current}).`);
+  $("updApply").hidden = !updAction;
+  if (offer && app.newer) notice(`Cam Grid ${app.latest} is ready`, "Windows asks for permission once, then Cam Grid restarts.", "Install", installAppUpdate, 0);
 }
-$("updCheck").onclick = () => { checkUpdate(); checkAppUpdate(); };
-$("updApply").onclick = async () => {
-  $("updApply").hidden = true;
+async function installPageUpdate() {
   updStatus("Downloading…");
   const r = await window.cg.updateApply();
   updStatus(r.error ? `Update failed: ${r.error}.` : `Installing version ${r.version}…`);   // the app reloads itself
-};
-checkUpdate();
-
-// App updates: a whole new build of Cam Grid, published with npm run release.
-const appUpdStatus = t => { $("appUpdStatus").textContent = t; };
-async function checkAppUpdate(offer = false) {
-  $("appUpdApply").hidden = true;
-  const r = await window.cg.appUpdateCheck();
-  if (r.error) { appUpdStatus(`App build ${window.cg.version}. Couldn't check: ${r.error}.`); return; }
-  if (!r.newer) { appUpdStatus(`App build ${r.current}` + (r.latest ? " is the latest." : ". No app releases yet.")); return; }
-  appUpdStatus(`App build ${r.latest} is available (you have ${r.current}).`);
-  $("appUpdApply").hidden = false;
-  if (offer) notice(`Cam Grid ${r.latest} is ready`, "Windows asks for permission once, then Cam Grid restarts.", "Install", installAppUpdate, 0);
 }
 async function installAppUpdate() {
-  $("appUpdApply").hidden = true;
-  appUpdStatus("Downloading the app update…");
+  $("updApply").hidden = true;
+  updStatus("Downloading the app update…");
   const r = await window.cg.appUpdateInstall();
-  if (r.error) { appUpdStatus(`App update failed: ${r.error}.`); $("appUpdApply").hidden = false; }
-  else appUpdStatus(`Installing app build ${r.version}. Cam Grid will close and reopen.`);
+  if (r.error) { updStatus(`App update failed: ${r.error}.`); $("updApply").hidden = false; }
+  else updStatus(`Installing version ${r.version}. Cam Grid will close and reopen.`);
 }
-window.cg.onAppUpdateProgress(p => appUpdStatus(`Downloading the app update… ${p}%`));
-$("appUpdApply").onclick = installAppUpdate;
-checkAppUpdate(true);
+window.cg.onAppUpdateProgress(p => updStatus(`Downloading the app update… ${p}%`));
+$("updCheck").onclick = () => checkUpdate();
+$("updApply").onclick = () => { $("updApply").hidden = true; updAction(); };
+checkUpdate(true);
 
 /* ================= Backup: export / import ================= */
 
