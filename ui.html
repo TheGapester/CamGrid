@@ -1,0 +1,2127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cam Grid</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#0b0b0d; --panel:#16161a; --line:#2a2a31; --text:#e8e8ec; --dim:#8b8b96; --accent:#f0a020; --fav:#ff5c8a; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--text);
+    font:14px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  body { display:flex; flex-direction:row; }
+
+  input, select, button { font:inherit; color:var(--text); background:#0f0f12;
+    border:1px solid var(--line); border-radius:6px; padding:5px 8px; }
+  input[type=number] { width:70px; }
+  input[type=color] { width:48px; height:28px; padding:2px; cursor:pointer; }
+  button { cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  .primary { background:var(--accent); color:#111; border-color:var(--accent); font-weight:600; }
+  .dim { color:var(--dim); }
+  .off { color:var(--dim); }
+
+  /* ---------- Sidebar ---------- */
+  #side { width:270px; flex:0 0 270px; height:100%; overflow-y:auto; background:var(--panel);
+    border-right:1px solid var(--line); padding:10px 12px 16px; display:flex; flex-direction:column; gap:14px; }
+  body.collapsed #side { display:none; }
+  .side-head { display:flex; align-items:center; justify-content:space-between; }
+  .side-head h1 { font-size:15px; margin:0; letter-spacing:.3px; }
+  .side-head .ver { font-size:11px; font-weight:400; color:var(--dim); margin-left:4px; }
+  section h2 { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.8px;
+    color:var(--dim); margin:0 0 6px; }
+  .row { display:flex; gap:6px; align-items:center; margin-bottom:6px; }
+  .row > input[type=text], .row > select { flex:1; min-width:0; }
+  .row.split > * { flex:1; }
+  .full { width:100%; }
+  label.row { justify-content:space-between; }
+  .hint { font-size:12px; color:var(--dim); margin:4px 0 0; }
+
+  #favList { display:flex; flex-direction:column; gap:3px; max-height:40vh; overflow-y:auto; }
+  .fav-item { display:flex; align-items:center; gap:6px; padding:4px 6px; border:1px solid var(--line);
+    border-radius:6px; background:#0f0f12; }
+  .fav-item.ingrid { border-color:var(--accent); }
+  .fav-item .n { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer; }
+  .fav-item .n:hover { text-decoration:underline; }
+  .fav-item button { padding:0 6px; font-size:12px; line-height:18px; }
+  .fav-item .heart { color:var(--fav); }
+  .fav-item .meta { color:var(--dim); font-size:11px; }
+  .fav-item .meta.busy { color:#e8c030; }
+
+  /* Hover preview for favorites */
+  #favPreview { position:fixed; z-index:100; width:260px; background:var(--panel); border:1px solid var(--line);
+    border-radius:8px; box-shadow:0 10px 30px rgba(0,0,0,.6); overflow:hidden; pointer-events:none; display:none; }
+  #favPreview.show { display:block; }
+  #favPreview .img { position:relative; width:100%; aspect-ratio:4/3; background:#000; }
+  #favPreview img { width:100%; height:100%; object-fit:cover; display:block; }
+  #favPreview .noimg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    color:var(--dim); font-size:12px; }
+  #favPreview .info { padding:6px 8px; font-size:12px; }
+  #favPreview .title { display:flex; align-items:center; gap:6px; font-weight:600; font-size:13px; }
+  #favPreview .subj { color:var(--dim); margin-top:3px; max-height:3.9em; overflow:hidden; }
+
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; flex:0 0 8px; background:#5a5a64; }
+  .dot.public { background:#3ccf6e; }
+  .dot.busy { background:#e8c030; }
+  .dot.offline { background:#c04040; }
+  #liveStatus { font-size:12px; color:var(--dim); margin-top:4px; }
+  #liveStatus.err { color:#ff8080; }
+  .bar .viewers { color:var(--dim); font-size:11px; }
+  .bar .standin { color:var(--accent); font-size:11px; white-space:nowrap; }
+  .bar .keep { display:none; }
+  .tile.standin-tile .bar .keep { display:inline-block; }
+  .tile.parked { display:none; }
+
+  /* Pop-up windows (Settings, Browse) */
+  .modal { position:fixed; inset:0; z-index:200; background:rgba(0,0,0,.6); display:flex;
+    align-items:center; justify-content:center; padding:20px; }
+  .modal[hidden] { display:none; }
+  .modal-box { width:min(860px, 100%); max-height:100%; overflow-y:auto; background:var(--panel);
+    border:1px solid var(--line); border-radius:10px; padding:14px 16px 18px; box-shadow:0 20px 60px rgba(0,0,0,.6); }
+
+  /* Browse live rooms */
+  .browse-box { width:min(1280px, 100%); height:100%; display:flex; flex-direction:column; gap:10px; overflow:hidden; }
+  .browse-filters { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .browse-filters input[type=text] { flex:1 1 220px; }
+  #bTag { max-width:220px; }
+  #bList { flex:1; min-height:0; overflow-y:auto; display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr));
+    grid-auto-rows:max-content; gap:10px; align-content:start; }
+  .b-card { border:1px solid var(--line); border-radius:8px; background:#0f0f12; overflow:hidden; display:flex; flex-direction:column; }
+  .b-card.ingrid { border-color:var(--accent); }
+  .b-card .b-img { position:relative; aspect-ratio:4/3; background:#000; cursor:pointer; }
+  .b-card img { width:100%; height:100%; object-fit:cover; display:block; }
+  /* Live preview while hovering a picture; the shield keeps clicks from reaching the stream */
+  .b-live { position:absolute; inset:0; display:flex; background:#000; }
+  .b-live::after { content:""; position:absolute; inset:0; z-index:1; }
+  .b-card .b-info { padding:6px 8px 8px; display:flex; flex-direction:column; gap:4px; font-size:12px; }
+  .b-card .b-head { display:flex; align-items:center; gap:5px; }
+  .b-card .b-head b { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
+  .b-card button { padding:0 6px; font-size:12px; line-height:18px; }
+  .b-card .fav.is { color:var(--fav); border-color:var(--fav); }
+  .b-card .subj { color:var(--dim); max-height:2.8em; overflow:hidden; }
+  .b-card .tags { display:flex; flex-wrap:wrap; gap:3px; }
+  .b-card .tags button { border-radius:10px; color:var(--dim); font-size:11px; line-height:16px; }
+  #bMore { align-self:center; }
+  #hiddenList { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:6px; font-size:12px; }
+  #hiddenList button { padding:0 6px; font-size:12px; line-height:18px; }
+  .settings-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:18px 22px; margin-top:12px; }
+
+  #openSide { display:none; position:absolute; top:8px; left:8px; z-index:30; }
+  body.collapsed #openSide { display:block; }
+  #stage:fullscreen #openSide { display:none; }
+
+  /* ---------- Stage ---------- */
+  main { flex:1 1 auto; position:relative; min-width:0; height:100%; display:flex; flex-direction:column; }
+  #stage { flex:1 1 auto; position:relative; min-height:0; overflow:hidden; background:#000; }
+  #grid { position:absolute; inset:0; overflow:hidden; }
+
+  .tile { position:absolute; background:#000; border:1px solid var(--line); border-radius:6px;
+    overflow:hidden; display:flex; flex-direction:column;
+    transition:left .25s, top .25s, width .25s, height .25s; }
+  .tile.spot .name::before { content:"★ "; color:var(--accent); }
+  .tile.dragging { transition:none; z-index:20; opacity:.85; box-shadow:0 8px 30px rgba(0,0,0,.6); }
+  .tile.drop-target { outline:2px dashed var(--accent); outline-offset:-2px; }
+  #stage:fullscreen .tile, .tile:fullscreen { border:0; border-radius:0; }
+  /* A single tile in fullscreen fills the screen at once (no slide animation from its grid size) */
+  .tile:fullscreen { position:fixed !important; left:0 !important; top:0 !important;
+    width:100vw !important; height:100vh !important; transform:none !important; transition:none !important; }
+
+  .bar { display:flex; align-items:center; gap:5px; padding:0 6px; height:24px; flex:0 0 24px;
+    background:#111; font-size:12px; border-bottom:1px solid var(--line); z-index:2;
+    cursor:grab; user-select:none; touch-action:none; }
+  .tile.dragging .bar { cursor:grabbing; }
+  .bar .name { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .bar button { padding:0 6px; font-size:12px; line-height:18px; }
+  .bar .fav.is { color:var(--fav); border-color:var(--fav); }
+  .bar .fit { min-width:34px; }
+  .bar .fit.fill { color:var(--accent); border-color:var(--accent); }
+
+  /* Collapsible section: click its title to show or hide it */
+  details > summary { list-style:none; cursor:pointer; display:flex; align-items:center; gap:6px; user-select:none; }
+  details > summary::-webkit-details-marker { display:none; }
+  details > summary::before { content:"▸"; color:var(--dim); font-size:11px; width:10px; }
+  details[open] > summary::before { content:"▾"; }
+  details > summary h2 { margin:0; }
+  details[open] > summary { margin-bottom:6px; }
+
+  #histList { display:flex; flex-direction:column; gap:3px; max-height:30vh; overflow-y:auto; }
+  .hist-item { display:flex; align-items:center; gap:6px; padding:3px 6px; border:1px solid var(--line);
+    border-radius:6px; background:#0f0f12; font-size:12px; }
+  .hist-item .t { color:var(--dim); font-size:11px; flex:0 0 auto; }
+  .hist-item .who { flex:1; min-width:0; overflow:hidden; white-space:nowrap; }
+  .hist-item .who .inner { display:inline-block; }
+  /* On hover, long lines slide sideways so the whole "who for whom" can be read */
+  .hist-item .who.scrolling .inner { animation:histScroll var(--dur, 4s) ease-in-out infinite alternate; }
+  @keyframes histScroll { 0%, 15% { transform:translateX(0); } 85%, 100% { transform:translateX(var(--shift, 0)); } }
+  .hist-item .who b { font-weight:600; }
+  .hist-item .d { color:var(--dim); font-size:11px; }
+  .hist-item.now { border-color:var(--accent); }
+  .hist-item button { padding:0 6px; font-size:12px; line-height:18px; }
+  #stage:fullscreen .bar, .tile:fullscreen .bar {
+    position:absolute; top:0; left:0; right:0; background:rgba(0,0,0,.65);
+    border:0; opacity:0; transition:opacity .2s; }
+  #stage:fullscreen .tile:hover .bar, .tile:fullscreen:hover .bar { opacity:1; }
+
+  .vid { position:relative; flex:1 1 auto; overflow:hidden; background:#000; }
+  .vid .player { position:absolute; left:0; top:0; width:100%; height:100%; border:0; overflow:hidden; display:flex; }
+  /* Shown on a tile whose performer has turned embedding off */
+  .vid .blocked { position:absolute; inset:0; z-index:3; display:none; flex-direction:column; gap:8px; align-items:center;
+    justify-content:center; text-align:center; padding:12px; background:#0b0b0d; color:var(--dim); font-size:13px; }
+  .tile.noembed .vid .blocked { display:flex; }
+  .vid .blocked b { color:var(--text); }
+  .bar .snd.on { color:var(--accent); border-color:var(--accent); }
+  /* Volume slider: shown on tiles that have sound */
+  .bar .vol { display:none; width:64px; height:14px; margin:0; padding:0; accent-color:var(--accent); cursor:pointer; }
+  .tile.loud .bar .vol { display:inline-block; }
+  .tile.loud { border-color:var(--accent); }
+  .shield { position:absolute; inset:0; z-index:1; background:transparent; }
+  body.unshielded .shield { display:none; }
+  body.spotlight .tile:not(.spot) .shield { cursor:pointer; }
+
+  #exitFs { display:none; position:absolute; bottom:10px; right:10px; z-index:30; opacity:0; transition:opacity .2s; }
+  #stage:fullscreen #exitFs { display:block; }
+  #stage:fullscreen:hover #exitFs { opacity:1; }
+
+  /* Spotlight divider: drag to resize the big tile vs. the strip of small ones */
+  #divider { position:absolute; z-index:15; display:none; touch-action:none; }
+  #divider.show { display:block; }
+  #divider.side { cursor:col-resize; }
+  #divider.below { cursor:row-resize; }
+  #divider::after { content:""; position:absolute; border-radius:3px; background:var(--line); transition:background .15s; }
+  #divider.side::after { left:50%; top:50%; width:4px; height:48px; transform:translate(-50%,-50%); }
+  #divider.below::after { left:50%; top:50%; width:48px; height:4px; transform:translate(-50%,-50%); }
+  #divider:hover::after, body.resizing #divider::after { background:var(--accent); }
+  body.resizing .tile { transition:none; }
+  body.resizing .player { pointer-events:none; }
+  #stage:fullscreen #divider::after { opacity:0; }
+  #stage:fullscreen #divider:hover::after, body.resizing #stage:fullscreen #divider::after { opacity:1; }
+
+  /* Go-live alerts */
+  #toasts { position:absolute; top:34px; right:10px; z-index:40; display:flex; flex-direction:column; gap:8px;
+    width:280px; pointer-events:none; }
+  .toast { pointer-events:auto; background:var(--panel); border:1px solid var(--accent); border-radius:8px;
+    box-shadow:0 10px 30px rgba(0,0,0,.6); overflow:hidden; animation:toastIn .25s ease-out; }
+  .toast.out { animation:toastOut .3s ease-in forwards; }
+  @keyframes toastIn { from { transform:translateX(30px); opacity:0; } to { transform:none; opacity:1; } }
+  @keyframes toastOut { to { transform:translateX(30px); opacity:0; } }
+  .toast .pic { width:100%; aspect-ratio:16/9; object-fit:cover; display:block; background:#000; }
+  .toast .body { padding:7px 9px; }
+  .toast .head { display:flex; align-items:center; gap:6px; font-size:13px; }
+  .toast .head b { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .toast .sub { color:var(--dim); font-size:11px; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .toast .acts { display:flex; gap:6px; margin-top:7px; }
+  .toast .acts button { flex:1; padding:3px 6px; font-size:12px; }
+  .toast .x { border:0; background:none; color:var(--dim); padding:0 2px; }
+  .fav-item .bell, .fav-item .pref { border:0; background:none; padding:0 2px; font-size:12px; opacity:.9; }
+  .fav-item .bell.off, .fav-item .pref.off { opacity:.35; filter:grayscale(1); }
+
+  #empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--dim);
+    text-align:center; padding:20px; }
+</style>
+</head>
+<body>
+
+<aside id="side">
+  <div class="side-head">
+    <h1>Cam Grid <span id="verLabel" class="ver"></span></h1>
+    <div class="row" style="margin:0">
+      <button id="settingsBtn" title="Settings">⚙</button>
+      <button id="closeSide" title="Hide this panel">«</button>
+    </div>
+  </div>
+
+  <section>
+    <h2>Rooms</h2>
+    <div class="row">
+      <input id="roomInput" type="text" placeholder="Names or links">
+      <button class="primary" id="addBtn">Add</button>
+    </div>
+    <div class="row"><button id="browseBtn" class="full" title="Find live rooms by tag, viewers or name">🔍 Browse live rooms</button></div>
+    <div class="row split">
+      <button id="fsBtn" title="Fullscreen the grid (Esc to exit)">⛶ Fullscreen</button>
+      <button id="clearBtn" title="Remove every tile">Clear all</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Layout</h2>
+    <div class="row">
+      <select id="layoutSel">
+        <option value="grid">Grid</option>
+        <option value="spotlight">Spotlight</option>
+        <option value="duo">Duo spotlight</option>
+        <option value="mosaic">Mosaic</option>
+      </select>
+    </div>
+    <label class="row" id="posWrap"><span class="dim">Small tiles</span>
+      <select id="spotPos">
+        <option value="auto">Auto</option>
+        <option value="right">Right</option>
+        <option value="left">Left</option>
+        <option value="bottom">Bottom</option>
+        <option value="top">Top</option>
+      </select>
+    </label>
+    <label class="row" id="colsWrap"><span class="dim">Columns</span>
+      <select id="cols">
+        <option value="auto">Auto</option>
+        <option>1</option><option>2</option><option>3</option><option>4</option><option>5</option>
+      </select>
+    </label>
+  </section>
+
+  <section>
+    <h2>Rotate</h2>
+    <div class="row">
+      <select id="rotSel" title="Automatically move the spotlight and/or the sound to the next tile">
+        <option value="off">Off</option>
+        <option value="spot">Spotlight</option>
+        <option value="sound">Sound</option>
+        <option value="both">Spotlight + sound</option>
+      </select>
+    </div>
+    <label class="row"><span class="dim">Every (seconds)</span><input id="rotSec" type="number" min="5" step="5"></label>
+    <p class="hint">Picking a tile yourself stops rotation.</p>
+  </section>
+
+  <section>
+    <h2>Favorites</h2>
+    <div class="row">
+      <input id="favInput" type="text" placeholder="Add by name or link">
+      <button id="favAdd">Add</button>
+    </div>
+    <div class="row split">
+      <button id="favAddGrid" title="Add every favorite to the grid">Add all</button>
+      <button id="favAddLive" title="Add every favorite that's live and public">Add live</button>
+    </div>
+    <label class="row"><span class="dim" title="Hides offline favorites. Rooms in a private, group or away show stay listed, marked as such.">Show live only</span><input id="favLiveOnly" type="checkbox"></label>
+    <div id="favList"></div>
+    <p class="hint">Click a name to add it to the grid. ♥ on a tile also adds or removes it. 🥇 makes a favorite a preferred stand-in.</p>
+  </section>
+
+  <section>
+    <details id="histBox" open>
+      <summary title="Show or hide"><h2>Stand-in history</h2></summary>
+      <div id="histList"></div>
+      <div class="row" style="margin-top:6px"><button id="histClear" class="full" title="Forget the history">Clear history</button></div>
+    </details>
+  </section>
+</aside>
+
+<!-- Settings window: opened with ⚙ at the top of the side panel -->
+<div id="settings" class="modal" hidden>
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="side-head">
+      <h1 id="settingsTitle">Settings</h1>
+      <button class="close" title="Close (Esc)">✕</button>
+    </div>
+    <div class="settings-grid">
+  <section>
+    <h2>Live check</h2>
+    <label class="row"><span class="dim">Check who's live</span><input id="liveOn" type="checkbox"></label>
+    <label class="row"><span class="dim" title="Private or group show: a live favorite fills in until they're public again. Offline or cam hidden: the room is removed and a live favorite takes its spot.">Fill in with live favorites (private: temporary · offline or hidden: replace)</span><input id="standinOn" type="checkbox"></label>
+    <label class="row"><span class="dim">Check every (seconds)</span><input id="pollSec" type="number" min="30" step="10"></label>
+    <label class="row"><span class="dim">Affiliate code</span><input id="wm" type="text" placeholder="only if asked" style="width:110px"></label>
+    <div id="liveStatus">Off.</div>
+  </section>
+  <section>
+    <h2>Alerts</h2>
+    <label class="row"><span class="dim" title="Pops up when a favorite starts a public show (not when a private show ends). Needs the live check on.">Alert when a favorite goes live</span><input id="alertOn" type="checkbox"></label>
+    <label class="row"><span class="dim">Play a chime</span><input id="alertChime" type="checkbox"></label>
+    <label class="row"><span class="dim" title="Also show a Windows notification, so you see it when this window is in the background.">Desktop notification</span><input id="alertDesk" type="checkbox"></label>
+    <div class="row split"><button id="alertTest" title="Show a sample alert">Test alert</button></div>
+    <p class="hint" id="alertHint"></p>
+  </section>
+  <section>
+    <h2>Sound</h2>
+    <label class="row"><span class="dim" title="Turning sound on for one tile mutes the others.">One tile with sound at a time</span><input id="soloChk" type="checkbox"></label>
+    <div class="row split"><button id="muteAll" title="Mute every tile">🔇 Mute all</button></div>
+    <p class="hint">Use 🔇 / 🔊 on each tile to turn its sound on or off.</p>
+  </section>
+
+  <section>
+    <h2>Options</h2>
+    <label class="row"><span class="dim">Block clicks on videos</span><input id="shieldChk" type="checkbox"></label>
+    <label class="row"><span class="dim" title="Video only: just the picture. Full player: Chaturbate's regular embed with its own controls (you can unmute it there with click-blocking off).">Use Chaturbate's full player</span><input id="fullPlayerChk" type="checkbox"></label>
+    <label class="row"><span class="dim" title="How far a tile set to Fill zooms in. Higher trims more of the edges.">Fill zoom</span>
+      <select id="fillZoom">
+        <option value="1">100%</option><option value="1.15">115%</option><option value="1.25">125%</option>
+        <option value="1.333">133%</option><option value="1.5">150%</option><option value="1.75">175%</option><option value="2">200%</option>
+      </select>
+    </label>
+    <label class="row"><span class="dim" title="Checks every 20 seconds whether each stream's picture is still moving, and reloads a tile that has been stuck for about 40 seconds.">Reload frozen streams</span><input id="freezeChk" type="checkbox"></label>
+    <label class="row"><span class="dim" title="Stops every stream (and its sound) while the window is minimized, to save bandwidth and CPU. They start again when you bring the window back. Alerts keep working.">Pause streams while minimized</span><input id="pauseMinChk" type="checkbox"></label>
+  </section>
+  <section>
+    <h2>Hidden rooms</h2>
+    <div id="hiddenList"></div>
+    <div class="row split"><button id="unhideAll">Unhide all</button></div>
+    <p class="hint">Hidden rooms are left out of Browse and never picked as stand-ins. Hide one with 🚫 in Browse.</p>
+  </section>
+  <section>
+    <h2>Updates</h2>
+    <div class="row split">
+      <button id="updCheck">Check now</button>
+      <button id="updApply" class="primary" hidden>Install update</button>
+    </div>
+    <p class="hint" id="updStatus"></p>
+    <div class="row"><button id="appUpdApply" class="primary full" hidden>Install app update</button></div>
+    <p class="hint" id="appUpdStatus"></p>
+  </section>
+  <section>
+    <h2>Background</h2>
+    <label class="row"><span class="dim">Color</span><input id="bgColor" type="color"></label>
+    <div class="row split"><button id="bgPick">Choose image…</button><button id="bgRemove">Remove image</button></div>
+    <label class="row"><span class="dim">Image</span>
+      <select id="bgFit"><option value="cover">Fill</option><option value="contain">Fit</option><option value="tile">Tile</option></select>
+    </label>
+    <input id="bgFile" type="file" accept="image/*" hidden>
+    <p class="hint" id="bgHint"></p>
+  </section>
+  <section>
+    <h2>Backup</h2>
+    <div class="row split">
+      <button id="exportBtn" title="Save favorites, settings and history to a file">⬇ Export</button>
+      <button id="importBtn" title="Load a backup file (replaces what's here now)">⬆ Import</button>
+    </div>
+    <input id="importFile" type="file" accept=".json,application/json" hidden>
+    <p class="hint">Keep a copy of your favorites, settings and history, or move them to another PC.</p>
+  </section>
+    </div>
+  </div>
+</div>
+
+<!-- Browse window: the live check's room list, filtered -->
+<div id="browse" class="modal" hidden>
+  <div class="modal-box browse-box" role="dialog" aria-modal="true" aria-labelledby="browseTitle">
+    <div class="side-head">
+      <h1 id="browseTitle">Browse live rooms</h1>
+      <button class="close" title="Close (Esc)">✕</button>
+    </div>
+    <div class="browse-filters">
+      <input id="bSearch" type="text" placeholder="Search names, tags and subjects" spellcheck="false">
+      <select id="bTag" title="Tag"></select>
+      <select id="bGender" title="Who">
+        <option value="">Everyone</option><option value="f">Women</option><option value="m">Men</option>
+        <option value="c">Couples</option><option value="t">Trans</option>
+      </select>
+      <label class="dim">Min viewers <input id="bMin" type="number" min="0" step="10"></label>
+      <select id="bSort" title="Order">
+        <option value="users">Most viewers</option><option value="new">Just started</option>
+      </select>
+      <label class="dim">Favorites only <input id="bFav" type="checkbox"></label>
+    </div>
+    <div id="bCount" class="hint"></div>
+    <div id="bList"></div>
+    <button id="bMore" hidden>Show more</button>
+  </div>
+</div>
+
+<div id="favPreview"><div class="img"><img alt=""><div class="noimg">No preview</div></div>
+  <div class="info"><div class="title"><span class="dot"></span><span class="pn"></span></div><div class="ps dim"></div><div class="subj"></div></div></div>
+
+<main>
+  <div id="stage">
+    <button id="openSide" title="Show settings">☰</button>
+    <div id="grid"></div>
+    <div id="divider" title="Drag to resize · double-click to reset"></div>
+    <div id="empty">Add one or more rooms on the left to build the grid.<br>
+      Drag a tile by its top bar to reorder. In Spotlight, click a small tile to make it big.</div>
+    <button id="exitFs">✕ Exit fullscreen</button>
+    <div id="toasts"></div>
+  </div>
+</main>
+
+<script>
+// This page's version (x.y.z), and the app level (main.js/preload.js) it needs. Raise UI_VERSION
+// for every published update; raise NEEDS_BRIDGE only when the page needs something new from the app.
+const UI_VERSION = "0.0.22";
+const NEEDS_BRIDGE = 7;
+
+// Address each tile loads; {room} is the room name, {player} picks video-only or the full player.
+const EMBED_URL = "https://chaturbate.com/embed/{room}/?tour=dTm0{player}&mobileRedirect=never";
+// Live check: Chaturbate's public online-rooms list.
+const DIRECT_API = "https://chaturbate.com/api/public/affiliates/onlinerooms/";
+document.getElementById("verLabel").textContent = "v" + UI_VERSION;
+const ASPECT = 16 / 9, GAP = 4, PAD = 4, BAR = 24, BORDER = 2, STRIP_DEFAULT = 0.24;
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }
+};
+
+let rooms     = store.get("cg_rooms", []);     // your slots, in order
+let cols      = store.get("cg_cols", "auto");
+let mode      = store.get("cg_mode", "grid");   // grid | spotlight | duo | mosaic
+if (!["grid", "spotlight", "duo", "mosaic"].includes(mode)) mode = "grid";
+let spotRoom  = store.get("cg_spot", null);    // slot in the spotlight (the featured tile in Mosaic)
+let spotRoom2 = store.get("cg_spot2", null);   // Duo spotlight: the second big tile
+let spotPos   = store.get("cg_spotpos", "auto"); // Spotlight/Duo: where the small tiles go
+let shield    = store.get("cg_shield", true);
+let rotMode   = store.get("cg_rot", "off");          // off | spot | sound | both
+if (!["off", "spot", "sound", "both"].includes(rotMode)) rotMode = "off";
+let rotSec    = store.get("cg_rotsec", 30);
+let favs      = store.get("cg_favs", []);
+let collapsed = store.get("cg_collapsed", false);
+let stripFrac = store.get("cg_strip", STRIP_DEFAULT);   // share of the space given to the small tiles in Spotlight
+let fitModes  = store.get("cg_fit", {});        // room -> "fit" | "fill" (missing = automatic)
+let fillZoom  = store.get("cg_fillzoom", 1.333); // how far "Fill" zooms in
+let standinLog   = store.get("cg_hist", []);       // [{slot, name, start, end}] newest first
+let favLiveOnly = store.get("cg_favlive", false);
+let volumes     = store.get("cg_vol", {});                     // volume per room, 0-100 (default 100)
+const volOf = room => volumes[room] ?? 100;
+try { ["cg_sets", "cg_reload", "cg_updurl"].forEach(k => localStorage.removeItem(k)); } catch {}   // removed features
+let soloSound   = store.get("cg_solo", true);                    // only one tile with sound at a time
+let noEmbed     = new Set(store.get("cg_noembed", []));         // rooms whose performer turned embedding off
+let preferred   = new Set(store.get("cg_pref", []));            // favorites picked first as stand-ins
+let hiddenRooms = new Set(store.get("cg_hidden", []));          // rooms left out of Browse and stand-ins
+let pauseMin    = store.get("cg_pausemin", true);               // stop the streams while minimized
+let minPaused   = false;                                        // they're stopped right now
+let freezeOn    = store.get("cg_freeze", true);                  // reload streams that stop moving
+// Alerts are off until you turn them on: the main switch starts off, and each favorite's 🔔 starts off.
+let alertCfg = Object.assign({ on: false, chime: true, desk: false }, store.get("cg_alerts2", {}));
+let alertFor = new Set(store.get("cg_alertfor", []));        // favorites you turned alerts on for
+let fullPlayer = store.get("cg_fullplayer", false);   // false = video only (one big link), true = Chaturbate's full player with controls
+let cfg = Object.assign({ liveOn: true, standinOn: true, pollSec: 60, wm: "" }, store.get("cg_live2", {}));
+let previewTimer = null, previewEl = null;   // live preview while hovering a favorite or a Browse card
+let covers = {};                               // slot -> stand-in room currently shown in its place
+
+const $ = id => document.getElementById(id);
+const grid = $("grid"), stage = $("stage"), empty = $("empty");
+const q = s => CSS.escape(s);
+const slotTile    = slot => grid.querySelector(`.tile:not(.standin-tile)[data-slot="${q(slot)}"]`);
+const standinTile = slot => grid.querySelector(`.tile.standin-tile[data-slot="${q(slot)}"]`);
+const shownTile   = slot => covers[slot] ? standinTile(slot) : slotTile(slot);
+const saveRooms = () => store.set("cg_rooms", rooms);
+const saveCfg = () => store.set("cg_live2", cfg);
+
+function cleanName(s) {
+  s = s.trim();
+  const m = s.match(/chaturbate\.com\/(?:embed\/)?([^\/?#]+)/i);
+  if (m) s = m[1];
+  return s.toLowerCase().replace(/[^a-z0-9_\-]/g, "");
+}
+const splitNames = text => [...new Set(text.split(/[\s,]+/).map(cleanName).filter(Boolean))];
+
+function urlFor(name, videoOnly = !fullPlayer) {
+  // In the app, sound is controlled per tile by the app itself, so streams load with sound allowed.
+  const player = videoOnly ? "&embed_video_only=1" : "";
+  const embed = EMBED_URL.replaceAll("{room}", encodeURIComponent(name)).replaceAll("{player}", player);
+  // The app shows each stream inside a small holder page (player.html), because Chaturbate's
+  // embeds only run when they're inside another page.
+  return window.cg.playerUrl + "?src=" + encodeURIComponent(embed);
+}
+const playerOf = tile => tile.querySelector(".player");
+function loadTile(tile) {
+  if (!tile || minPaused) return;          // paused while minimized: every tile reloads on restore
+  tile.classList.remove("noembed");
+  playerOf(tile).src = urlFor(tile.dataset.room);
+}
+const reloadSlot = slot => loadTile(shownTile(slot));
+
+/* ================= Layout ================= */
+
+function fitWidth(c, n, W, H, gap) {
+  const r = Math.ceil(n / c);
+  const byW = (W - (c - 1) * gap) / c - BORDER;
+  const byH = ((H - (r - 1) * gap) / r - BAR - BORDER) * ASPECT;
+  return Math.max(0, Math.min(byW, byH));
+}
+
+function fillColumns(n, W, H) {
+  let best = 1, bestErr = Infinity;
+  for (let k = 1; k <= n; k++) {
+    const r = Math.ceil(n / k);
+    const err = Math.abs(Math.log((W / k) / (H / r) / ASPECT)) + (k * r - n) * 0.15;
+    if (err < bestErr) { bestErr = err; best = k; }
+  }
+  return best;
+}
+
+function gridSlots(area, n, fill, gap, forcedCols) {
+  if (!n) return [];
+  let c;
+  if (forcedCols) c = Math.max(1, Math.min(forcedCols, n));
+  else if (fill) c = fillColumns(n, area.w, area.h);
+  else {
+    c = 1; let best = -1;
+    for (let k = 1; k <= n; k++) { const w = fitWidth(k, n, area.w, area.h, gap); if (w > best + 0.5) { best = w; c = k; } }
+  }
+  const r = Math.ceil(n / c);
+  let cw, ch;
+  if (fill) { cw = (area.w - (c - 1) * gap) / c; ch = (area.h - (r - 1) * gap) / r; }
+  else { const vw = fitWidth(c, n, area.w, area.h, gap); cw = vw + BORDER; ch = vw / ASPECT + BAR + BORDER; }
+  const totalH = r * ch + (r - 1) * gap;
+  const y0 = area.y + (area.h - totalH) / 2;
+  const rects = [];
+  for (let i = 0; i < n; i++) {
+    const row = Math.floor(i / c), col = i % c;
+    const inRow = row === r - 1 ? n - row * c : c;
+    const rowW = inRow * cw + (inRow - 1) * gap;
+    const x0 = area.x + (area.w - rowW) / 2;
+    rects.push({ x: x0 + col * (cw + gap), y: y0 + row * (ch + gap), w: cw, h: ch });
+  }
+  return rects;
+}
+
+// Sizes a player inside a box of bw x bh:
+//   "fit"  – the whole 16:9 picture is visible (black edges if the box isn't 16:9)
+//   "fill" – the picture covers the box, then zooms in by the Fill zoom setting (edges trimmed)
+//   "auto" – fullscreen: cover the box; normal view: match the box (tiles are already 16:9)
+function sizeFrame(player, bw, bh, how, fs) {
+  if (how === "auto" && !fs) return Object.assign(player.style, { width: "100%", height: "100%", left: "0", top: "0" });
+  let w, h;
+  if (how === "fit") { w = Math.min(bw, bh * ASPECT); h = w / ASPECT; }
+  else {
+    w = Math.max(bw, bh * ASPECT); h = w / ASPECT;            // cover
+    if (how === "fill") { w *= fillZoom; h *= fillZoom; }
+  }
+  Object.assign(player.style, {
+    width: Math.ceil(w) + "px", height: Math.ceil(h) + "px",
+    left: Math.floor((bw - w) / 2) + "px", top: Math.floor((bh - h) / 2) + "px" });
+}
+const fitOf = tile => fitModes[tile.dataset.room] || "auto";
+// Size every player in a tile to its video area.
+// Uses the tile's target size (not its on-screen size, which may still be animating).
+function sizeTile(tile, fs, w, h) {
+  const bw = fs ? w : w - BORDER, bh = fs ? h : h - BAR - BORDER;
+  tile.querySelectorAll(".player").forEach(f => sizeFrame(f, bw, bh, fitOf(tile), fs));
+}
+
+
+function place(tile, slot, fs) {
+  if (!tile) return;
+  let x, y, w, h;
+  if (fs) { ({ x, y, w, h } = slot); }
+  else {
+    const vw = Math.max(0, Math.min(slot.w - BORDER, (slot.h - BAR - BORDER) * ASPECT));
+    w = vw + BORDER; h = vw / ASPECT + BAR + BORDER;
+    x = slot.x + (slot.w - w) / 2; y = slot.y + (slot.h - h) / 2;
+  }
+  x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
+  Object.assign(tile.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px" });
+  tile._rect = { x, y, w, h };
+  sizeTile(tile, fs, w, h);
+}
+
+// Every layout except Grid has big tile(s): the spotlight (two in Duo; the featured tile in Mosaic).
+const bigMode  = () => mode !== "grid";
+const bigSlots = () => mode === "duo" ? [spotRoom, spotRoom2] : [spotRoom];
+
+function ensureSpot() {
+  if (!rooms.includes(spotRoom)) spotRoom = rooms[0] ?? null;
+  if (mode === "duo" && (!rooms.includes(spotRoom2) || spotRoom2 === spotRoom)) spotRoom2 = rooms.find(r => r !== spotRoom) ?? null;
+}
+
+// Mosaic: the featured tile covers a 2×2 block at the top left; the rest fill single cells around it.
+function mosaicSlots(area, n, fill, gap) {
+  const cells = n + 3;
+  let best = null;
+  for (let c = 2; c <= cells; c++) {
+    const r = Math.max(2, Math.ceil(cells / c));
+    let cw, ch, score;
+    if (fill) {
+      cw = (area.w - (c - 1) * gap) / c; ch = (area.h - (r - 1) * gap) / r;
+      score = -Math.abs(Math.log(cw / ch / ASPECT)) - (c * r - cells) * 0.15;
+    } else {
+      const vw = Math.max(0, Math.min((area.w - (c - 1) * gap) / c - BORDER, ((area.h - (r - 1) * gap) / r - BAR - BORDER) * ASPECT));
+      cw = vw + BORDER; ch = vw / ASPECT + BAR + BORDER; score = vw;
+    }
+    if (!best || score > best.score + 1e-6) best = { c, r, cw, ch, score };
+  }
+  const { c, r, cw, ch } = best;
+  const x0 = area.x + (area.w - (c * cw + (c - 1) * gap)) / 2;
+  const y0 = area.y + (area.h - (r * ch + (r - 1) * gap)) / 2;
+  const cell = (col, row, span = 1) => ({ x: x0 + col * (cw + gap), y: y0 + row * (ch + gap), w: span * cw + (span - 1) * gap, h: span * ch + (span - 1) * gap });
+  const rects = [cell(0, 0, 2)];
+  for (let row = 0; row < r && rects.length < n; row++)
+    for (let col = 0; col < c && rects.length < n; col++)
+      if (row >= 2 || col >= 2) rects.push(cell(col, row));
+  return rects;
+}
+
+function layout() {
+  const n = rooms.length;
+  grid.style.display = n ? "block" : "none";
+  empty.style.display = n ? "none" : "flex";
+  document.body.classList.toggle("spotlight", bigMode());
+  $("colsWrap").style.display = mode === "grid" ? "" : "none";
+  $("posWrap").style.display = mode === "spotlight" || mode === "duo" ? "" : "none";
+  if (!n) { hideDivider(); return; }
+
+  const fsEl = document.fullscreenElement;
+  if (fsEl && fsEl.classList.contains("tile")) {
+    hideDivider();
+    sizeTile(fsEl, true, fsEl.clientWidth, fsEl.clientHeight);
+    return;
+  }
+  const fs = fsEl === stage;
+  const gap = fs ? 0 : GAP, pad = fs ? 0 : PAD;
+  const area = { x: pad, y: pad, w: stage.clientWidth - pad * 2, h: stage.clientHeight - pad * 2 };
+
+  ensureSpot();
+  grid.querySelectorAll(".tile").forEach(t => {
+    t.classList.toggle("spot", bigMode() && bigSlots().includes(t.dataset.slot));
+    if (!t.classList.contains("standin-tile")) t.classList.toggle("parked", !!covers[t.dataset.slot]);
+  });
+
+  const bigs = bigSlots();
+  if (mode === "mosaic" && n > 1) {
+    hideDivider();
+    const order = [spotRoom, ...rooms.filter(r => r !== spotRoom)];
+    mosaicSlots(area, n, fs, gap).forEach((s, i) => place(shownTile(order[i]), s, fs));
+  } else if (bigMode() && n > bigs.length) {
+    // Spotlight / Duo: big tile(s) on one side, a strip of small tiles on the other.
+    const others = rooms.filter(r => !bigs.includes(r));
+    const pos = spotPos !== "auto" ? spotPos : area.w / area.h >= 1.3 ? "right" : "bottom";
+    const side = pos === "right" || pos === "left";
+    const sz = Math.round((side ? area.w : area.h) * stripFrac);
+    const rest = (side ? area.w : area.h) - sz - gap;
+    const strip = side
+      ? { x: pos === "right" ? area.x + area.w - sz : area.x, y: area.y, w: sz, h: area.h }
+      : { x: area.x, y: pos === "bottom" ? area.y + area.h - sz : area.y, w: area.w, h: sz };
+    const big = side
+      ? { x: pos === "right" ? area.x : area.x + sz + gap, y: area.y, w: rest, h: area.h }
+      : { x: area.x, y: pos === "bottom" ? area.y : area.y + sz + gap, w: area.w, h: rest };
+    gridSlots(big, bigs.length, fs, gap).forEach((s, i) => place(shownTile(bigs[i]), s, fs));
+    gridSlots(strip, others.length, fs, gap).forEach((s, i) => place(shownTile(others[i]), s, fs));
+    const at = { right: strip.x - gap / 2, left: strip.x + sz + gap / 2, bottom: strip.y - gap / 2, top: strip.y + sz + gap / 2 }[pos];
+    placeDivider(pos, at, area);
+  } else {
+    hideDivider();
+    const forced = mode === "grid" && cols !== "auto" ? parseInt(cols, 10) : 0;
+    gridSlots(area, n, fs, gap, forced).forEach((s, i) => place(shownTile(rooms[i]), s, fs));
+  }
+}
+
+/* ---- Spotlight divider ---- */
+const divider = $("divider");
+const HANDLE = 12;   // grab area in pixels
+let dividerArea = null, dividerPos = "right";   // which side the small tiles are on
+function hideDivider() { divider.classList.remove("show"); }
+function placeDivider(pos, at, area) {
+  const side = pos === "right" || pos === "left";
+  dividerArea = area; dividerPos = pos;
+  divider.className = "show " + (side ? "side" : "below");
+  Object.assign(divider.style, side
+    ? { left: (at - HANDLE / 2) + "px", top: area.y + "px", width: HANDLE + "px", height: area.h + "px" }
+    : { left: area.x + "px", top: (at - HANDLE / 2) + "px", width: area.w + "px", height: HANDLE + "px" });
+}
+divider.addEventListener("pointerdown", e => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  divider.setPointerCapture(e.pointerId);
+  document.body.classList.add("resizing");
+  const move = ev => {
+    const sr = stage.getBoundingClientRect(), a = dividerArea;
+    const x = ev.clientX - sr.left, y = ev.clientY - sr.top;
+    const frac = { right: (a.x + a.w - x) / a.w, left: (x - a.x) / a.w, bottom: (a.y + a.h - y) / a.h, top: (y - a.y) / a.h }[dividerPos];
+    stripFrac = Math.min(0.5, Math.max(0.1, frac));
+    layout();
+  };
+  const up = () => {
+    divider.removeEventListener("pointermove", move);
+    divider.removeEventListener("pointerup", up);
+    divider.removeEventListener("pointercancel", up);
+    document.body.classList.remove("resizing");
+    store.set("cg_strip", stripFrac);
+  };
+  divider.addEventListener("pointermove", move);
+  divider.addEventListener("pointerup", up);
+  divider.addEventListener("pointercancel", up);
+});
+divider.addEventListener("dblclick", () => { stripFrac = STRIP_DEFAULT; store.set("cg_strip", stripFrac); layout(); });
+
+new ResizeObserver(() => layout()).observe(stage);
+window.addEventListener("resize", layout);
+document.addEventListener("fullscreenchange", () => {
+  grid.querySelectorAll(".tile").forEach(paintFit);
+  if (typeof toastBox === "function") toastBox();   // move alerts to whatever is on screen now
+  requestAnimationFrame(layout);
+  setTimeout(layout, 300);          // once the browser has finished resizing
+});
+
+// Pressing ⛶ on something already fullscreen steps back out one level.
+// Pressing it on a tile while the whole grid is fullscreen makes that tile fill the screen;
+// pressing the tile's ⛶ again returns to the fullscreen grid.
+function toggleFs(el) {
+  const cur = document.fullscreenElement;
+  if (cur === el) document.exitFullscreen();
+  else if (cur && !cur.contains(el)) document.exitFullscreen();
+  else el.requestFullscreen?.().catch(() => {});
+}
+
+/* ================= Tiles ================= */
+
+// name = room shown in the tile; slot = the grid position it belongs to.
+// Buttons always act on whatever the tile is showing *now*, because a tile can switch
+// rooms in place (stand-ins and replacements reuse the same tile, so fullscreen carries over).
+function makeTile(name, slot = name, isStandin = false, load = true) {
+  const tile = document.createElement("div");
+  tile.className = "tile";
+  tile.innerHTML = `
+    <div class="bar" title="Drag to reorder">
+      <span class="dot"></span>
+      <span class="name"></span>
+      <span class="standin"></span>
+      <button class="keep">📌</button>
+      <span class="viewers"></span>
+      <button class="snd" title="Sound on/off">🔇</button>
+      <input class="vol" type="range" min="0" max="100" step="5" title="Volume">
+      <button class="fav" title="Favorite">♥</button>
+      <button class="star" title="Put in spotlight">★</button>
+      <button class="fit" title="Fit: show the whole picture · Fill: zoom to fill the tile">Fit</button>
+      <button class="rel" title="Reload">↻</button>
+      <button class="fs" title="Fullscreen this tile">⛶</button>
+      <a class="open" target="_blank" rel="noopener" title="Open room"><button>↗</button></a>
+      <button class="del">✕</button>
+    </div>
+    <div class="vid">
+      <div class="shield"></div>
+      <div class="blocked"><div><b class="bn"></b> has turned off embedding,<br>so the stream can't be shown here.</div>
+        <button class="bo">Open in browser ↗</button></div>
+    </div>`;
+  tile.querySelector(".vid").prepend(makePlayer(tile));
+  tile.dataset.muted = "1";
+  tile.querySelector(".snd").onclick = () => {
+    if (movesSound()) stopRotation();           // you picked the sound yourself
+    setTileSound(tile, tile.dataset.muted === "1");
+  };
+  tile.querySelector(".vol").addEventListener("input", e => {   // volume is remembered per room
+    volumes[tile.dataset.room] = Number(e.target.value);
+    store.set("cg_vol", volumes);
+    sendVolume(tile);
+  });
+  tile.querySelector(".bo").onclick = () => openRoom(tile.dataset.room);
+  // Right-click a tile's top bar to open that stream's inspector (for troubleshooting).
+  tile.querySelector(".bar").addEventListener("contextmenu", e => {
+    e.preventDefault();
+    try { playerOf(tile).openDevTools(); } catch {}
+  });
+  const isSI = () => tile.classList.contains("standin-tile");
+  tile.querySelector(".fav").onclick = () => toggleFav(tile.dataset.room);
+  tile.querySelector(".star").onclick = () => spotlight(tile.dataset.slot, true);
+  tile.querySelector(".rel").onclick = () => loadTile(tile);
+  tile.querySelector(".fit").onclick = () => toggleFit(tile);
+  tile.querySelector(".fs").onclick = () => toggleFs(tile);
+  tile.querySelector(".keep").onclick = () => keepStandin(tile.dataset.slot);
+  tile.querySelector(".del").onclick = () => isSI() ? skipStandin(tile.dataset.slot) : removeRoom(tile.dataset.slot);
+  tile.querySelector(".shield").onclick = () => {
+    if (bigMode() && tile.dataset.slot !== spotRoom) spotlight(tile.dataset.slot, true);
+  };
+  // Double-click the picture: fullscreen this tile (or step back out if it already is).
+  tile.querySelector(".shield").ondblclick = e => { e.preventDefault(); toggleFs(tile); };
+  enableDrag(tile);
+  retarget(tile, name, slot, isStandin, load);
+  paintSound(tile);
+  return tile;
+}
+
+// Point a tile at a (possibly different) room. Reloads the stream only if the room changed.
+function retarget(tile, name, slot, isStandin, load = name !== tile.dataset.room) {
+  tile.dataset.room = name;
+  tile.dataset.slot = slot;
+  tile.classList.toggle("standin-tile", isStandin);
+  tile.classList.remove("parked");
+  tile.querySelector(".name").textContent = name;
+  const si = tile.querySelector(".standin");
+  si.textContent = isStandin ? "⇄ for " + slot : "";
+  si.title = isStandin ? `${slot} isn't public right now; ${name} is filling in until they're back.` : "";
+  tile.querySelector(".keep").title = isStandin ? `Keep ${name} here for good, in place of ${slot}` : "";
+  tile.querySelector(".open").href = "https://chaturbate.com/" + encodeURIComponent(name) + "/";
+  tile.querySelector(".del").title = isStandin ? "Skip this stand-in" : "Remove";
+  tile.querySelector(".bn").textContent = name;
+  const vol = tile.querySelector(".vol");
+  if (vol) vol.value = volOf(name);
+  if (load) loadTile(tile);
+  else if (load === false && !playerOf(tile).getAttribute("src")) playerOf(tile).src = "about:blank";
+  if (noEmbed.has(name)) tile.classList.add("noembed");
+  paintTile(tile);
+  paintFit(tile);
+}
+
+function render() {
+  grid.innerHTML = "";
+  covers = {};
+  rooms.forEach(r => grid.appendChild(makeTile(r)));
+  layout();
+  restartRotate();
+  renderFavs();
+  renderHistory();
+  if (liveMap) applyLive();
+}
+
+function spotlight(slot, manual) {
+  if (mode === "grid") { mode = "spotlight"; $("layoutSel").value = mode; store.set("cg_mode", mode); }
+  // Duo: the tile that was big stays big as the second one.
+  if (mode === "duo" && slot !== spotRoom) { spotRoom2 = spotRoom; store.set("cg_spot2", spotRoom2); }
+  spotRoom = slot; store.set("cg_spot", spotRoom);
+  if (rotMode === "both") soundTo(slot);        // the sound follows the spotlight
+  layout();
+  if (manual) stopRotation();                   // picking a tile yourself stops rotation
+}
+
+// Rooms you add yourself while they aren't in a public show are left alone (no stand-in,
+// no replacement) until they've come on at least once. Then the normal rules apply.
+const held = new Set();
+
+function addRooms(names) {
+  let added = false;
+  for (const n of names) {
+    // If this room is currently a stand-in somewhere, release it first.
+    for (const [slot, s] of Object.entries(covers)) if (s === n) dropStandin(slot);
+    if (!rooms.includes(n)) {
+      if (statusOf(n) !== "public") held.add(n);
+      rooms.push(n); grid.appendChild(makeTile(n)); added = true;
+    }
+  }
+  if (added) {
+    saveRooms(); layout(); restartRotate(); renderFavs();
+    if (liveMap) applyLive();
+  }
+}
+
+function removeRoom(slot) {
+  rememberClose(slot);
+  held.delete(slot);
+  dropStandin(slot, false);
+  rooms = rooms.filter(r => r !== slot);
+  const t = slotTile(slot); if (t) t.remove();
+  saveRooms(); layout(); restartRotate(); renderFavs();
+}
+
+/* ================= Drag to reorder ================= */
+
+function enableDrag(tile) {
+  const bar = tile.querySelector(".bar");
+  bar.addEventListener("pointerdown", e => {
+    if (e.button !== 0 || e.target.closest("button, a, input")) return;
+    if (document.fullscreenElement === tile) return;
+    e.preventDefault();
+    bar.setPointerCapture(e.pointerId);
+    const sx = e.clientX, sy = e.clientY;
+    let moved = false, target = null;
+
+    const onMove = ev => {
+      const dx = ev.clientX - sx, dy = ev.clientY - sy;
+      if (!moved && Math.hypot(dx, dy) < 5) return;
+      if (!moved) { moved = true; tile.classList.add("dragging"); }
+      tile.style.transform = `translate(${dx}px, ${dy}px)`;
+      const sr = stage.getBoundingClientRect();
+      const px = ev.clientX - sr.left, py = ev.clientY - sr.top;
+      const hit = [...grid.querySelectorAll(".tile:not(.parked)")].find(t => t !== tile && t._rect &&
+        px >= t._rect.x && px <= t._rect.x + t._rect.w && py >= t._rect.y && py <= t._rect.y + t._rect.h) || null;
+      if (hit !== target) {
+        target?.classList.remove("drop-target");
+        target = hit;
+        target?.classList.add("drop-target");
+      }
+    };
+    const onUp = () => {
+      bar.removeEventListener("pointermove", onMove);
+      bar.removeEventListener("pointerup", onUp);
+      bar.removeEventListener("pointercancel", onUp);
+      tile.style.transform = "";
+      tile.classList.remove("dragging");
+      if (!moved || !target) { target?.classList.remove("drop-target"); return; }
+      target.classList.remove("drop-target");
+      const a = tile.dataset.slot, b = target.dataset.slot;
+      if (a === b) return;
+      if (bigMode() && (a === spotRoom || b === spotRoom)) {
+        spotlight(a === spotRoom ? b : a, true);                      // into or out of the main big spot
+      } else if (mode === "duo" && (a === spotRoom2 || b === spotRoom2)) {
+        spotRoom2 = a === spotRoom2 ? b : a; store.set("cg_spot2", spotRoom2);   // the second big spot
+        layout(); stopRotation();
+      } else {
+        const from = rooms.indexOf(a); rooms.splice(from, 1);
+        rooms.splice(rooms.indexOf(b) + (from <= rooms.indexOf(b) ? 1 : 0), 0, a);
+        saveRooms(); layout();
+      }
+    };
+    bar.addEventListener("pointermove", onMove);
+    bar.addEventListener("pointerup", onUp);
+    bar.addEventListener("pointercancel", onUp);
+  });
+}
+
+/* ================= Auto-rotate ================= */
+
+let rotTimer = null;
+const nextOf = r => rooms[(rooms.indexOf(r) + 1) % rooms.length];
+
+const movesSpot  = () => rotMode === "spot"  || rotMode === "both";
+const movesSound = () => rotMode === "sound" || rotMode === "both";
+
+// The spot whose tile has sound now (the first, if several do).
+const soundSlot = () => [...grid.querySelectorAll(".tile:not(.parked)")].find(t => t.dataset.muted === "0")?.dataset.slot ?? null;
+
+// Gives sound to one spot's tile and mutes the rest (instant, no reload).
+function soundTo(slot) {
+  const target = shownTile(slot);
+  if (!target) return;
+  grid.querySelectorAll(".tile").forEach(t => {
+    const on = t === target;
+    if ((t.dataset.muted === "0") !== on) { t.dataset.muted = on ? "0" : "1"; applyAudio(t); }
+  });
+}
+
+function rotateStep() {
+  if (rooms.length < 2) return;
+  if (movesSpot()) { ensureSpot(); spotlight(nextOf(spotRoom), false); }   // "both": sound follows
+  else if (movesSound()) { const cur = soundSlot(); soundTo(cur ? nextOf(cur) : rooms[0]); }
+}
+
+// starting = true when you switch rotation on: "Spotlight + sound" then gives the
+// spotlighted tile the sound right away. Other calls just reset the timer.
+function restartRotate(starting = false) {
+  clearInterval(rotTimer); rotTimer = null;
+  if (rotMode === "off" || rooms.length < 2) return;
+  if (movesSpot() && mode === "grid") {
+    mode = "spotlight"; $("layoutSel").value = mode; store.set("cg_mode", mode); layout();
+  }
+  if (starting && rotMode === "both") { ensureSpot(); soundTo(spotRoom); }
+  rotTimer = setInterval(rotateStep, Math.max(5, rotSec) * 1000);
+}
+
+function stopRotation() {
+  if (rotMode === "off") return;
+  rotMode = "off"; $("rotSel").value = "off"; store.set("cg_rot", rotMode);
+  restartRotate();
+}
+
+/* ================= Live check ================= */
+
+let liveMap = null;            // room -> { show, users }
+let liveAt = 0, liveErr = null, pollTimer = null, polling = false;
+let liveTotal = null;          // Chaturbate's own count, to spot an incomplete list
+const lastShow = {};           // previous status per slot
+const skipped = new Set();     // stand-ins you dismissed with ✕ (until you reload the page)
+
+function statusOf(room) {
+  if (!liveMap) return "unknown";
+  return liveMap.get(room)?.show ?? "offline";
+}
+function dotClass(s) {
+  return s === "unknown" ? "" : s === "public" ? "public" : s === "offline" ? "offline" : "busy";
+}
+function statusText(s, room) {
+  if (s === "unknown") return liveErr ? "Status unknown (live check isn't working)" : "Status unknown";
+  if (s === "offline") return "Offline";
+  const u = liveMap?.get(room)?.users;
+  return s[0].toUpperCase() + s.slice(1) + (u != null ? ` · ${u} viewers` : "");
+}
+
+function paintTile(tile) {
+  const name = tile.dataset.room, s = statusOf(name);
+  const dot = tile.querySelector(".dot");
+  dot.className = "dot " + dotClass(s);
+  dot.title = statusText(s, name);
+  dot.style.display = cfg.liveOn ? "" : "none";
+  const u = liveMap?.get(name)?.users;
+  tile.querySelector(".viewers").textContent = s === "public" && u != null ? "👁 " + u : "";
+  tile.querySelector(".fav").classList.toggle("is", favs.includes(name));
+  if (!tile.classList.contains("standin-tile")) {
+    const si = tile.querySelector(".standin");
+    const waiting = held.has(name);
+    si.textContent = waiting ? "⏳ waiting" : "";
+    si.title = waiting ? "You added this room while it wasn't live. It stays here (no stand-in or replacement) until they come on." : "";
+  }
+}
+const paintTiles = () => grid.querySelectorAll(".tile").forEach(paintTile);
+
+// Reads the whole online list, however Chaturbate splits it into pages.
+async function fetchOnline(base) {
+  const out = [], seen = new Set(), LIMIT = 500;
+  let offset = 0;
+  for (let page = 0; page < 60; page++) {
+    const u = new URL(base);
+    if (cfg.wm) u.searchParams.set("wm", cfg.wm);
+    u.searchParams.set("client_ip", "request_ip");
+    u.searchParams.set("format", "json");
+    u.searchParams.set("limit", LIMIT);
+    u.searchParams.set("offset", offset);
+    const res = await getUrl(u.toString());
+    if (!res.ok) {
+      const e = new Error(`Chaturbate answered with error ${res.status}.` +
+        (cfg.wm ? " Check the affiliate code." : " It probably wants an affiliate code; enter it above."));
+      e.http = true; throw e;
+    }
+    let data;
+    try { data = await res.json(); }
+    catch { const e = new Error("Chaturbate sent back something unexpected." + (cfg.wm ? "" : " It may want an affiliate code; enter it above.")); e.http = true; throw e; }
+    const list = Array.isArray(data) ? data : data.results;
+    if (!Array.isArray(list)) {
+      const e = new Error("Chaturbate didn't send a room list." + (cfg.wm ? "" : " It probably wants an affiliate code; enter it above."));
+      e.http = true; throw e;
+    }
+    let fresh = 0;
+    for (const r of list) {
+      const k = String(r.username || "").toLowerCase();
+      if (k && !seen.has(k)) { seen.add(k); out.push(r); fresh++; }
+    }
+    const total = Array.isArray(data) ? null : data.count;
+    if (total != null) out.total = total;
+    if (!list.length || !fresh) break;                        // empty page, or offset ignored
+    if (total != null && out.length >= total) break;         // got everything
+    offset += list.length;                                    // follow whatever page size they use
+  }
+  return out;
+}
+
+// Fetched through the app's own process (no cross-site restrictions).
+async function getUrl(url) {
+  const r = await window.cg.fetchText(url);
+  return { ok: r.ok, status: r.status, json: async () => JSON.parse(r.text) };
+}
+
+async function poll() {
+  if (polling || !cfg.liveOn) return;
+  polling = true;
+  try {
+    const list = await fetchOnline(DIRECT_API);
+    const map = new Map();
+    for (const r of list) {
+      const name = String(r.username || "").toLowerCase();
+      if (name) map.set(name, {
+        show: String(r.current_show || "public").toLowerCase(),
+        users: r.num_users ?? null,
+        image: r.image_url_360x270 || r.image_url || null,     // preview picture for hovering favorites
+        subject: r.room_subject || "",
+        tags: Array.isArray(r.tags) ? r.tags.map(t => String(t).toLowerCase()) : [],
+        gender: String(r.gender || ""),                         // f | m | c | t
+        since: Number(r.seconds_online) || 0                    // seconds since the show started
+      });
+    }
+    checkGoLive(map);
+    liveMap = map; liveAt = Date.now(); liveErr = null;
+    liveTotal = list.total ?? null;          // how many rooms Chaturbate says are online
+    applyLive();
+  } catch (e) {
+    liveErr = e?.http ? e.message
+      : "Couldn't reach Chaturbate. Check your internet connection.";
+  } finally {
+    polling = false;
+    updateLiveStatus();
+  }
+}
+
+// Pick a live favorite that isn't already on screen: a preferred one if any, else the most watched.
+function pickStandin() {
+  const onScreen = new Set([...rooms, ...Object.values(covers)]);
+  return favs
+    .filter(n => statusOf(n) === "public" && !onScreen.has(n) && !skipped.has(n) && !noEmbed.has(n) && !hiddenRooms.has(n))
+    .sort((a, b) => preferred.has(b) - preferred.has(a)                    // preferred favorites first
+                 || (liveMap.get(b)?.users || 0) - (liveMap.get(a)?.users || 0))[0] || null;
+}
+
+// The tile on screen switches to the stand-in (so its place, size and fullscreen carry over);
+// a hidden placeholder keeps the original room's spot until they're back.
+function coverSlot(slot, name) {
+  const vis = slotTile(slot);
+  if (!vis) return;
+  covers[slot] = name;
+  retarget(vis, name, slot, true);
+  const holder = makeTile(slot, slot, false, false);   // not loaded: nothing to watch while private
+  holder.classList.add("parked");
+  grid.appendChild(holder);
+  logStandin(slot, name);
+}
+
+// Ends a stand-in: the tile goes back to showing the original room.
+// reload=false leaves it blank for now (used when another stand-in is about to be picked).
+function dropStandin(slot, reload = true) {
+  if (!covers[slot]) return;
+  endStandin(slot, covers[slot]);
+  const vis = standinTile(slot), holder = slotTile(slot);
+  delete covers[slot];
+  holder?.remove();
+  if (vis) {
+    retarget(vis, slot, slot, false, false);
+    if (reload) loadTile(vis); else playerOf(vis).src = "about:blank";
+  }
+}
+
+function uncoverSlot(slot) {
+  dropStandin(slot, true);                 // bring the original back
+}
+
+// 📌 on a stand-in: it takes over the spot for good, and the room it filled in for leaves the grid.
+function keepStandin(slot) {
+  if (!covers[slot]) return;
+  held.delete(slot);
+  replaceSlot(slot, true);
+  saveRooms(); restartRotate(); paintTiles(); renderFavs(); updateLiveStatus(); layout();
+}
+
+function skipStandin(slot) {
+  const name = covers[slot];
+  if (!name) return;
+  skipped.add(name);
+  dropStandin(slot, false);
+  const next = liveMap && cfg.standinOn ? pickStandin() : null;
+  if (next) coverSlot(slot, next); else loadTile(slotTile(slot));
+  layout(); renderFavs();
+}
+
+function applyLive() {
+  if (!liveMap) return;
+  let changed = false;
+  for (const slot of [...rooms]) {
+    const s = statusOf(slot), before = lastShow[slot];
+    lastShow[slot] = s;
+
+    if (held.has(slot)) {                     // added by hand while not live: wait for them
+      if (s !== "public") continue;
+      held.delete(slot);
+      if (before && before !== "public") reloadSlot(slot);   // they just came on: refresh
+      continue;
+    }
+
+    if (!cfg.standinOn) {
+      if (before && before !== "public" && s === "public") reloadSlot(slot);   // came back: refresh
+      continue;
+    }
+    if (s === "public") {
+      if (covers[slot]) uncoverSlot(slot);
+      else if (before && before !== "public") reloadSlot(slot);
+    } else if (GONE.has(s)) {
+      // Offline or cam hidden: the room leaves the grid and a live favorite takes the spot.
+      replaceSlot(slot);
+      changed = true;
+    } else {
+      // Private / group / away: keep the tile; a stand-in fills in until they're public again.
+      if (covers[slot] && statusOf(covers[slot]) !== "public") dropStandin(slot, false);  // stand-in left too
+      if (!covers[slot]) {
+        const pick = pickStandin();
+        if (pick) coverSlot(slot, pick);
+      }
+      if (!covers[slot] && slotTile(slot) && playerOf(slotTile(slot)).getAttribute("src") === "about:blank") loadTile(slotTile(slot));
+    }
+  }
+  if (changed) { saveRooms(); restartRotate(); }
+  paintTiles();
+  renderFavs();
+  layout();
+}
+
+const GONE = new Set(["offline", "hidden"]);   // statuses that close the tile for good
+
+// Removes a room that went offline / hid its cam and puts a live favorite in the same spot.
+// If a stand-in was already filling in there, it simply stays as the room's replacement.
+function replaceSlot(slot, keep = false) {
+  const i = rooms.indexOf(slot);
+  if (i < 0) return;
+  const cur = covers[slot];
+  const vis = cur ? standinTile(slot) : slotTile(slot);   // the tile on screen for this spot
+  if (cur) { endStandin(slot, cur); slotTile(slot)?.remove(); delete covers[slot]; }
+  // A stand-in already filling in stays on as the replacement (always, if you chose to keep it);
+  // otherwise pick a live favorite.
+  const next = cur && (keep || statusOf(cur) === "public") ? cur : pickStandin();
+  delete lastShow[slot];
+  if (next && vis) {
+    rooms[i] = next;
+    retarget(vis, next, next, false);      // same tile, new room: keeps its place and fullscreen
+    lastShow[next] = "public";
+    logStandin(slot, next, "replaced");
+  } else {
+    vis?.remove();                         // nobody live to replace them: the tile just closes
+    rooms.splice(i, 1);
+  }
+  if (spotRoom === slot) { spotRoom = next ?? null; store.set("cg_spot", spotRoom); }
+  if (spotRoom2 === slot) { spotRoom2 = next ?? null; store.set("cg_spot2", spotRoom2); }
+}
+
+function uncoverAll() {
+  Object.keys(covers).forEach(uncoverSlot);
+  layout();
+}
+
+function updateLiveStatus() {
+  const el = $("liveStatus");
+  el.classList.toggle("err", cfg.liveOn && !!liveErr);
+  if (!cfg.liveOn) el.textContent = "Off.";
+  else if (liveErr) el.textContent = liveErr;
+  else if (!liveMap) el.textContent = "Checking…";
+  else {
+    const pub = rooms.filter(r => statusOf(r) === "public").length;
+    const sw = Object.keys(covers).length;
+    el.textContent = `Checked ${new Date(liveAt).toLocaleTimeString()} · ` +
+      `${liveMap.size.toLocaleString()} rooms online` +
+      (liveTotal && liveMap.size < liveTotal * 0.98 ? ` (⚠ Chaturbate says ${liveTotal.toLocaleString()}: list incomplete)` : "") +
+      ` · grid: ${pub}/${rooms.length} public` +
+      (favs.length ? ` · favorites: ${favs.filter(f => statusOf(f) === "public").length}/${favs.length} live` : "") + (sw ? ` · ${sw} stand-in${sw > 1 ? "s" : ""}` : "");
+  }
+  if (!$("browse").hidden) renderBrowse(true);
+}
+
+function restartPoll() {
+  clearInterval(pollTimer); pollTimer = null;
+  if (!cfg.liveOn) {
+    liveMap = null; liveErr = null; uncoverAll(); paintTiles(); renderFavs(); updateLiveStatus();
+    return;
+  }
+  updateLiveStatus();
+  poll();
+  pollTimer = setInterval(poll, Math.max(30, +cfg.pollSec || 60) * 1000);
+}
+
+/* ================= Go-live alerts ================= */
+
+// Compares the new room list with the previous one. A favorite "goes live" when it was
+// offline or had its cam hidden last time and is now in a public show. The first check
+// after opening the page only records who's on, so you don't get a burst of alerts.
+const OFF_STATES = new Set(["offline", "hidden"]);
+function checkGoLive(newMap) {
+  if (!liveMap || !alertCfg.on) return;
+  for (const n of favs) {
+    if (!alertFor.has(n)) continue;
+    const before = liveMap.get(n)?.show ?? "offline";
+    const now = newMap.get(n);
+    if (now?.show === "public" && OFF_STATES.has(before)) goLiveAlert(n, now);
+  }
+}
+
+function goLiveAlert(n, info) {
+  showToast(n, info);
+  if (alertCfg.chime) chime();
+  if (alertCfg.desk) desktopNote(n, info);
+}
+
+// Toasts live inside whatever is fullscreen, so they show there too.
+const toastsEl = $("toasts");   // kept by reference: it may move between the grid and a fullscreen tile
+function toastBox() {
+  const box = toastsEl, fsEl = document.fullscreenElement;
+  const host = fsEl && fsEl !== stage ? fsEl : stage;
+  if (box.parentElement !== host) host.appendChild(box);
+  return box;
+}
+const dismissToast = t => { t.classList.add("out"); setTimeout(() => t.remove(), 300); };
+// A small notice with one action button. ms = 0 keeps it until it's dismissed.
+function notice(title, sub, label, action, ms = 8000) {
+  const t = document.createElement("div");
+  t.className = "toast";
+  t.innerHTML = `<div class="body"><div class="head"><b></b><button class="act primary"></button>
+    <button class="x" title="Dismiss">✕</button></div><div class="sub"></div></div>`;
+  t.querySelector("b").textContent = title;
+  t.querySelector(".sub").textContent = sub;
+  const act = t.querySelector(".act");
+  act.textContent = label;
+  act.onclick = () => { dismissToast(t); action(); };
+  t.querySelector(".x").onclick = () => dismissToast(t);
+  if (ms) setTimeout(() => dismissToast(t), ms);
+  toastBox().prepend(t);
+  return t;
+}
+function showToast(n, info, test = false) {
+  const t = document.createElement("div");
+  t.className = "toast";
+  t.innerHTML = `${info?.image ? '<img class="pic" alt="">' : ""}
+    <div class="body">
+      <div class="head"><span class="dot public"></span><b></b><button class="x" title="Dismiss">✕</button></div>
+      <div class="sub"></div>
+      <div class="acts"><button class="add primary">Add to grid</button><button class="open">Open room ↗</button></div>
+    </div>`;
+  if (info?.image) t.querySelector(".pic").src = info.image;
+  t.querySelector("b").textContent = n + (test ? " (test)" : " is live");
+  t.querySelector(".sub").textContent = [info?.users != null ? info.users + " viewers" : "", info?.subject || ""].filter(Boolean).join(" · ");
+  const close = () => dismissToast(t);
+  const add = t.querySelector(".add");
+  if (rooms.includes(n)) { add.textContent = "In the grid"; add.disabled = true; }
+  add.onclick = () => { addRooms([n]); close(); };
+  t.querySelector(".open").onclick = () => { openRoom(n); close(); };
+  t.querySelector(".x").onclick = close;
+  let timer = setTimeout(close, 20000);                          // fades after 20 s…
+  t.onmouseenter = () => clearTimeout(timer);                    // …unless you're hovering it
+  t.onmouseleave = () => { timer = setTimeout(close, 6000); };
+  const box = toastBox();
+  box.prepend(t);
+  while (box.children.length > 4) box.lastElementChild.remove(); // keep at most 4 on screen
+}
+
+// A short two-note chime, generated on the spot (no sound file needed).
+let audioCtx = null;
+function chime() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const now = audioCtx.currentTime;
+    [[880, 0], [1320, 0.14]].forEach(([f, at]) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = "sine"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, now + at);
+      g.gain.exponentialRampToValueAtTime(0.25, now + at + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + at + 0.45);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(now + at); o.stop(now + at + 0.5);
+    });
+  } catch {}
+}
+
+function desktopNote(n, info) {
+  try {
+    const note = new Notification(`${n} is live`, {
+      body: [info?.users != null ? info.users + " viewers" : "", info?.subject || ""].filter(Boolean).join(" · "),
+      icon: info?.image || undefined, tag: "cg-" + n
+    });
+    note.onclick = () => { window.focus(); note.close(); };
+  } catch {}
+}
+
+function updateAlertHint() {
+  let msg = "Alerts are off. Click 🔔 next to a favorite to get alerts for them.";
+  if (alertCfg.on && !cfg.liveOn) msg = "Alerts need the live check turned on.";
+  else if (alertCfg.on && !favs.some(f => alertFor.has(f))) msg = "Click 🔔 next to the favorites you want alerts for.";
+  else if (alertCfg.on) msg = `Alerts on for ${favs.filter(f => alertFor.has(f)).length} favorite(s). 🔔 turns them on or off.`;
+  $("alertHint").textContent = msg;
+}
+
+$("alertOn").checked = alertCfg.on;
+$("alertChime").checked = alertCfg.chime;
+$("alertDesk").checked = alertCfg.desk;
+const saveAlerts = () => { store.set("cg_alerts2", alertCfg); updateAlertHint(); };
+$("alertOn").onchange = e => { alertCfg.on = e.target.checked; saveAlerts(); };
+$("alertChime").onchange = e => { alertCfg.chime = e.target.checked; saveAlerts(); if (alertCfg.chime) chime(); };
+$("alertDesk").onchange = e => { alertCfg.desk = e.target.checked; saveAlerts(); };
+$("alertTest").onclick = () => {
+  const n = favs.find(f => statusOf(f) === "public") || favs[0] || "example_room";
+  const info = liveMap?.get(n) || { users: 123, subject: "This is what an alert looks like" };
+  showToast(n, info, true);
+  if (alertCfg.chime) chime();
+  if (alertCfg.desk) desktopNote(n + " (test)", info);
+  updateAlertHint();
+};
+updateAlertHint();
+
+/* ================= Players, sound and embedding ================= */
+
+// Each stream plays in a <webview>: its own little browser, which lets the app mute or
+// unmute every tile separately.
+function makePlayer(tile) {
+  const w = document.createElement("webview");
+  w.className = "player";
+  w.setAttribute("partition", "persist:streams");   // streams share one storage, kept between runs
+  w.addEventListener("dom-ready", () => {
+    w.insertCSS("html,body{overflow:hidden !important;}").catch(() => {});
+    applyAudio(tile);
+  });
+  // If a stream fails to load, say why on the tile instead of staying black.
+  w.addEventListener("did-start-loading", () => {
+    setTileError(tile, "");
+    tile._loadedAt = Date.now(); tile._stuck = 0; tile._lastT = undefined;   // freeze check starts over
+  });
+  w.addEventListener("did-fail-load", e => {
+    if (e.isMainFrame && e.errorCode !== -3) setTileError(tile, `${e.errorDescription || "Error"} (${e.errorCode})`);
+  });
+  return w;
+}
+
+function setTileError(tile, msg) {
+  let el = tile.querySelector(".loaderr");
+  if (!msg) { el?.remove(); return; }
+  if (!el) {
+    el = document.createElement("div");
+    el.className = "loaderr";
+    el.style.cssText = "position:absolute;left:8px;right:8px;bottom:8px;z-index:2;padding:6px 8px;border-radius:6px;" +
+      "background:rgba(160,40,40,.85);color:#fff;font-size:12px;pointer-events:none;";
+    tile.querySelector(".vid").appendChild(el);
+  }
+  el.textContent = "Couldn't load this stream: " + msg;
+}
+
+function openRoom(name) {
+  // Opens in your normal web browser.
+  window.open("https://chaturbate.com/" + encodeURIComponent(name) + "/", "_blank", "noopener");
+}
+
+function paintSound(tile) {
+  const b = tile.querySelector(".snd");
+  if (!b) return;
+  const on = tile.dataset.muted === "0";
+  b.textContent = on ? "🔊" : "🔇";
+  b.classList.toggle("on", on);
+  b.title = on ? "Sound on. Click to mute." : "Muted. Click to turn sound on.";
+  tile.classList.toggle("loud", on);
+}
+
+// Applies a tile's mute setting to its stream (called again whenever the stream reloads).
+function applyAudio(tile) {
+  paintSound(tile);
+  const w = playerOf(tile);
+  let id;
+  try { id = w.getWebContentsId(); } catch { return; }      // not ready yet: dom-ready will call again
+  const muted = tile.dataset.muted !== "0";
+  window.cg.setMuted(id, muted);
+  // Set the player's own volume (it also unmutes players that start muted). Repeated a few
+  // times after loading, since the player takes a moment to start.
+  if (!muted) [0, 1500, 4000, 8000].forEach(t => setTimeout(() => sendVolume(tile), t));
+}
+
+function sendVolume(tile) {
+  if (tile.dataset.muted !== "0") return;
+  try { window.cg.setVolume(playerOf(tile).getWebContentsId(), volOf(tile.dataset.room) / 100); } catch {}
+}
+
+function setTileSound(tile, on) {
+  if (on && soloSound) {
+    grid.querySelectorAll(".tile").forEach(t => {
+      if (t !== tile && t.dataset.muted === "0") { t.dataset.muted = "1"; applyAudio(t); }
+    });
+  }
+  tile.dataset.muted = on ? "0" : "1";
+  applyAudio(tile);
+}
+
+function markNoEmbed(room, blocked) {
+  if (blocked === noEmbed.has(room)) return;
+  blocked ? noEmbed.add(room) : noEmbed.delete(room);
+  store.set("cg_noembed", [...noEmbed]);
+  grid.querySelectorAll(`.tile[data-room="${q(room)}"]`).forEach(t => t.classList.toggle("noembed", blocked));
+  renderFavs();
+}
+
+const roomFromUrl = url => { const m = String(url).match(/\/embed\/([^\/?#]+)/); return m ? decodeURIComponent(m[1]).toLowerCase() : null; };
+// The app checks Chaturbate's answer for every stream: if the performer has turned
+// embedding off, the tile says so instead of staying black.
+window.cg.onEmbedStatus((url, ok) => { const r = roomFromUrl(url); if (r) markNoEmbed(r, !ok); });
+$("soloChk").checked = soloSound;
+$("soloChk").onchange = e => { soloSound = e.target.checked; store.set("cg_solo", soloSound); };
+$("muteAll").onclick = () => {
+  if (movesSound()) stopRotation();
+  grid.querySelectorAll(".tile").forEach(t => { t.dataset.muted = "1"; applyAudio(t); });
+};
+
+/* ================= Over-the-air updates ================= */
+
+const updStatus = t => { $("updStatus").textContent = t; };
+async function checkUpdate() {
+  $("updApply").hidden = true;
+  updStatus("Checking…");
+  const r = await window.cg.updateCheck();
+  if (r.error) { updStatus(`Version ${UI_VERSION}. Couldn't check: ${r.error}.`); return; }
+  if (!r.newer) updStatus(`Up to date (version ${r.current}).`);
+  else if (!r.compatible) updStatus(`Version ${r.latest} is out, but it needs a newer app build: install the app update below.`);
+  else { updStatus(`Version ${r.latest} is available (you have ${r.current}).`); $("updApply").hidden = false; }
+}
+$("updCheck").onclick = () => { checkUpdate(); checkAppUpdate(); };
+$("updApply").onclick = async () => {
+  $("updApply").hidden = true;
+  updStatus("Downloading…");
+  const r = await window.cg.updateApply();
+  updStatus(r.error ? `Update failed: ${r.error}.` : `Installing version ${r.version}…`);   // the app reloads itself
+};
+checkUpdate();
+
+// App updates: a whole new build of Cam Grid, published with npm run release.
+const appUpdStatus = t => { $("appUpdStatus").textContent = t; };
+async function checkAppUpdate(offer = false) {
+  $("appUpdApply").hidden = true;
+  const r = await window.cg.appUpdateCheck();
+  if (r.error) { appUpdStatus(`App build ${window.cg.version}. Couldn't check: ${r.error}.`); return; }
+  if (!r.newer) { appUpdStatus(`App build ${r.current}` + (r.latest ? " is the latest." : ". No app releases yet.")); return; }
+  appUpdStatus(`App build ${r.latest} is available (you have ${r.current}).`);
+  $("appUpdApply").hidden = false;
+  if (offer) notice(`Cam Grid ${r.latest} is ready`, "Windows asks for permission once, then Cam Grid restarts.", "Install", installAppUpdate, 0);
+}
+async function installAppUpdate() {
+  $("appUpdApply").hidden = true;
+  appUpdStatus("Downloading the app update…");
+  const r = await window.cg.appUpdateInstall();
+  if (r.error) { appUpdStatus(`App update failed: ${r.error}.`); $("appUpdApply").hidden = false; }
+  else appUpdStatus(`Installing app build ${r.version}. Cam Grid will close and reopen.`);
+}
+window.cg.onAppUpdateProgress(p => appUpdStatus(`Downloading the app update… ${p}%`));
+$("appUpdApply").onclick = installAppUpdate;
+checkAppUpdate(true);
+
+/* ================= Backup: export / import ================= */
+
+$("exportBtn").onclick = () => {
+  const data = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k.startsWith("cg_")) data[k] = localStorage.getItem(k);
+  }
+  const file = { app: "cam-grid", version: 1, exported: new Date().toISOString(), data };
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: "application/json" }));
+  a.download = `cam-grid-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+};
+$("importBtn").onclick = () => $("importFile").click();
+$("importFile").onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  let file;
+  try { file = JSON.parse(await f.text()); } catch { file = null; }
+  if (!file || file.app !== "cam-grid" || typeof file.data !== "object") { alert("That file isn't a Cam Grid backup."); return; }
+  const when = file.exported ? new Date(file.exported).toLocaleString() : "an unknown date";
+  if (!confirm(`Load the backup from ${when}?\n\nThis replaces your current favorites and settings.`)) return;
+  Object.keys(localStorage).filter(k => k.startsWith("cg_")).forEach(k => localStorage.removeItem(k));
+  for (const [k, v] of Object.entries(file.data)) if (k.startsWith("cg_") && typeof v === "string") localStorage.setItem(k, v);
+  location.reload();
+};
+
+/* ================= Fit / Fill per tile ================= */
+
+// What the tile is doing right now: "auto" fills in fullscreen and fits otherwise.
+const isFilling = tile => fitOf(tile) === "fill" || (fitOf(tile) === "auto" && !!document.fullscreenElement);
+function paintFit(tile) {
+  const m = fitOf(tile), b = tile.querySelector(".fit");
+  const fill = isFilling(tile);
+  b.textContent = fill ? "Fill" : "Fit";
+  b.classList.toggle("fill", fill);
+  b.title = (fill ? "Filling the tile (edges trimmed). Click to show the whole picture."
+                  : "Showing the whole picture. Click to zoom in and fill the tile.") +
+            (m === "auto" ? " (In fullscreen it fills the screen automatically.)" : "");
+}
+function toggleFit(tile) {
+  const room = tile.dataset.room;
+  fitModes[room] = isFilling(tile) ? "fit" : "fill";
+  store.set("cg_fit", fitModes);
+  grid.querySelectorAll(`.tile[data-room="${q(room)}"]`).forEach(t => { paintFit(t); });
+  layout();
+}
+
+/* ================= Stand-in history ================= */
+
+function saveHistory() { standinLog = standinLog.slice(0, 40); store.set("cg_hist", standinLog); }
+function logStandin(slot, name, kind = "standin") {
+  const now = Date.now();
+  standinLog.unshift({ slot, name, kind, start: now, end: kind === "replaced" ? now : null });
+  saveHistory(); renderHistory();
+}
+function endStandin(slot, name) {
+  const h = standinLog.find(x => x.slot === slot && x.name === name && !x.end);
+  if (h) { h.end = Date.now(); saveHistory(); renderHistory(); }
+}
+function fmtDur(ms) {
+  const m = Math.max(1, Math.round(ms / 60000));
+  return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+function fmtTime(t) {
+  const d = new Date(t), today = new Date().toDateString() === d.toDateString();
+  return (today ? "" : d.toLocaleDateString([], { month: "short", day: "numeric" }) + " ") +
+         d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+function renderHistory() {
+  const box = $("histList");
+  box.innerHTML = "";
+  if (!standinLog.length) { box.innerHTML = '<span class="dim" style="font-size:12px">No stand-ins yet.</span>'; return; }
+  for (const h of standinLog) {
+    const live = !h.end && covers[h.slot] === h.name;
+    const item = document.createElement("div");
+    item.className = "hist-item" + (live ? " now" : "");
+    const verb = h.kind === "replaced" ? "replaced" : "for";
+    item.innerHTML = `<span class="t"></span><span class="who"><span class="inner"><b></b> <span class="dim">${verb}</span> <span class="s"></span></span></span>
+      <span class="d"></span><button class="add" title="Add to grid">+</button><a target="_blank" rel="noopener" title="Open room"><button>↗</button></a>`;
+    item.querySelector(".t").textContent = fmtTime(h.start);
+    item.querySelector("b").textContent = h.name;
+    item.querySelector(".s").textContent = h.slot;
+    const who = item.querySelector(".who"), inner = who.querySelector(".inner");
+    who.title = h.kind === "replaced" ? `${h.name} replaced ${h.slot} (who went offline or hid their cam)`
+                                      : `${h.name} stood in for ${h.slot}`;
+    item.addEventListener("mouseenter", () => {
+      const extra = inner.scrollWidth - who.clientWidth;
+      if (extra <= 0) return;                                   // fits already
+      who.style.setProperty("--shift", -(extra + 4) + "px");
+      who.style.setProperty("--dur", Math.max(2, extra / 30) + "s");
+      who.classList.add("scrolling");
+    });
+    item.addEventListener("mouseleave", () => who.classList.remove("scrolling"));
+    item.querySelector(".d").textContent = live ? "now" : (h.end > h.start ? fmtDur(h.end - h.start) : "");
+    item.querySelector("a").href = "https://chaturbate.com/" + encodeURIComponent(h.name) + "/";
+    const add = item.querySelector(".add");
+    if (rooms.includes(h.name)) { add.disabled = true; add.title = "Already in the grid"; }
+    add.onclick = () => addRooms([h.name]);
+    box.appendChild(item);
+  }
+}
+// Remember whether the history is shown or hidden.
+$("histBox").open = store.get("cg_histopen", true);
+$("histBox").addEventListener("toggle", () => store.set("cg_histopen", $("histBox").open));
+$("histClear").onclick = () => { standinLog = standinLog.filter(h => !h.end && covers[h.slot] === h.name); saveHistory(); renderHistory(); };
+// Any stand-ins still "open" from a previous visit ended when the page closed.
+standinLog.forEach(h => { if (!h.end) h.end = h.start; });
+
+/* ================= Favorites ================= */
+
+function saveFavs() { store.set("cg_favs", favs); }
+function toggleFav(room) {
+  if (favs.includes(room)) {
+    favs = favs.filter(f => f !== room);
+    if (preferred.delete(room)) store.set("cg_pref", [...preferred]);
+  } else favs = [...favs, room];
+  saveFavs(); paintTiles(); renderFavs();
+}
+
+function renderFavs() {
+  const box = $("favList");
+  hidePreview();
+  box.innerHTML = "";
+  if (!favs.length) { box.innerHTML = '<span class="dim" style="font-size:12px">No favorites yet.</span>'; return; }
+  const rank = s => ({ public: 0, offline: 2, unknown: 3 }[s] ?? 1);
+  let list = [...favs];
+  if (favLiveOnly && liveMap) list = list.filter(n => statusOf(n) !== "offline");   // private etc. stay, marked
+  list.sort((a, b) => rank(statusOf(a)) - rank(statusOf(b))
+                   || (liveMap?.get(b)?.users || 0) - (liveMap?.get(a)?.users || 0)
+                   || a.localeCompare(b));
+  if (!list.length) {
+    box.innerHTML = '<span class="dim" style="font-size:12px">No favorites are live right now.</span>';
+  }
+  const standins = new Set(Object.values(covers));
+  for (const n of list) {
+    const inGrid = rooms.includes(n), isStandin = standins.has(n);
+    const s = statusOf(n), u = liveMap?.get(n)?.users;
+    const item = document.createElement("div");
+    item.className = "fav-item" + (inGrid || isStandin ? " ingrid" : "");
+    item.innerHTML = `<span class="dot"></span><span class="n"></span><span class="meta"></span>
+      <button class="pref"></button>
+      <button class="bell"></button>
+      <button class="go"></button>
+      <button class="x" title="Remove from favorites">✕</button>`;
+    const dot = item.querySelector(".dot");
+    if (cfg.liveOn && liveMap) { dot.className = "dot " + dotClass(s); dot.title = statusText(s, n); }
+    else { dot.className = "heart"; dot.textContent = "♥"; dot.style.background = "none"; }
+    item.querySelector(".n").textContent = n;
+    const meta = item.querySelector(".meta"), busy = !isStandin && dotClass(s) === "busy";
+    meta.textContent = isStandin ? "stand-in" : busy ? "in " + s : s === "public" && u != null ? u : s === "offline" ? s : "";
+    meta.classList.toggle("busy", busy);
+    item.querySelector(".n").onclick = () => addRooms([n]);
+    const go = item.querySelector(".go");
+    if (noEmbed.has(n) && !inGrid) {
+      go.textContent = "↗";
+      go.title = "This performer turned embedding off. Opens their room in your browser.";
+      go.onclick = () => openRoom(n);
+      item.querySelector(".n").onclick = () => openRoom(n);
+      meta.textContent = "can't embed";
+      meta.title = "Embedding is turned off for this room, and it's left out of the live list, so it may show as offline.";
+    } else {
+      go.textContent = inGrid ? "−" : "+";
+      go.title = inGrid ? "Remove from grid" : "Add to grid";
+      go.onclick = () => inGrid ? removeRoom(n) : addRooms([n]);
+    }
+    item.querySelector(".x").onclick = () => toggleFav(n);
+    const pref = item.querySelector(".pref"), isPref = preferred.has(n);
+    pref.textContent = "🥇";
+    pref.classList.toggle("off", !isPref);
+    pref.title = isPref ? "Preferred stand-in: picked before other live favorites. Click to turn off."
+                        : "Not a preferred stand-in. Click to have them picked before other live favorites.";
+    pref.onclick = () => {
+      isPref ? preferred.delete(n) : preferred.add(n);
+      store.set("cg_pref", [...preferred]); renderFavs();
+    };
+    const bell = item.querySelector(".bell");
+    const on = alertFor.has(n);
+    bell.textContent = "🔔";
+    bell.classList.toggle("off", !on);
+    bell.title = on ? "Alerts on for this favorite. Click to turn off." : "Alerts off for this favorite. Click to turn on.";
+    bell.onclick = () => {
+      if (on) alertFor.delete(n);
+      else {
+        alertFor.add(n);
+        // Turning on a favorite's bell switches alerts on, since that's clearly what you want.
+        if (!alertCfg.on) { alertCfg.on = true; $("alertOn").checked = true; store.set("cg_alerts2", alertCfg); }
+      }
+      store.set("cg_alertfor", [...alertFor]); renderFavs(); updateAlertHint();
+    };
+    item.addEventListener("mouseenter", () => showPreview(n, item));
+    item.addEventListener("mouseleave", hidePreview);
+    box.appendChild(item);
+  }
+}
+
+/* Hover preview */
+const preview = $("favPreview");
+function showPreview(n, item) {
+  const info = liveMap?.get(n), s = statusOf(n);
+  const img = preview.querySelector("img"), none = preview.querySelector(".noimg");
+  // Live rooms: Chaturbate's own preview picture from the room list (refreshed every check).
+  const src = info?.image || null;
+  none.textContent = !liveMap ? "Turn on the live check to see previews"
+                   : s === "offline" ? "Offline" : "No preview";
+  if (src) {
+    img.style.display = ""; none.style.display = "none";
+    img.onerror = () => { img.style.display = "none"; none.style.display = ""; };
+    if (img.src !== src) img.src = src;
+  } else { img.removeAttribute("src"); img.style.display = "none"; none.style.display = ""; }
+  preview.querySelector(".pn").textContent = n;
+  const dot = preview.querySelector(".dot");
+  dot.className = "dot " + dotClass(s);
+  preview.querySelector(".ps").textContent = statusText(s, n);
+  preview.querySelector(".subj").textContent = info?.subject || "";
+  stopPreview();
+  if (s === "public" && !noEmbed.has(n)) previewTimer = setTimeout(() => startPreview(preview.querySelector(".img"), n), 400);
+  // Place it just right of the side panel, level with the hovered name, kept on screen.
+  const r = item.getBoundingClientRect(), side = $("side").getBoundingClientRect();
+  preview.classList.add("show");
+  const h = preview.offsetHeight;
+  preview.style.left = (side.right + 8) + "px";
+  preview.style.top = Math.max(8, Math.min(r.top - 10, innerHeight - h - 8)) + "px";
+}
+function hidePreview() { stopPreview(); $("favPreview").classList.remove("show"); }
+
+$("favAdd").onclick = () => {
+  const names = splitNames($("favInput").value);
+  favs = [...favs, ...names.filter(n => !favs.includes(n))];
+  $("favInput").value = ""; saveFavs(); paintTiles(); renderFavs();
+  if (liveMap) applyLive();
+};
+$("favInput").addEventListener("keydown", e => { if (e.key === "Enter") $("favAdd").click(); });
+$("favAddGrid").onclick = () => addRooms(favs);
+$("favAddLive").onclick = () => addRooms(favs.filter(n => statusOf(n) === "public"));
+$("favLiveOnly").checked = favLiveOnly;
+$("favLiveOnly").onchange = e => { favLiveOnly = e.target.checked; store.set("cg_favlive", favLiveOnly); renderFavs(); };
+
+/* ================= Undo close ================= */
+
+// The grid as it was just before the last close (✕, − or Clear all). Undo puts the closed
+// rooms back where they were; Ctrl+Z does the same. Only the latest close can be undone.
+let undoSnap = null, undoToast = null;
+function rememberClose(what) {
+  undoSnap = { list: [...rooms], held: new Set(held), spot: spotRoom, spot2: spotRoom2 };
+  undoToast?.remove();
+  undoToast = notice(what + " closed", "Ctrl+Z also brings it back", "Undo", undoClose);
+}
+function undoClose() {
+  if (!undoSnap) return;
+  const { list, spot, spot2 } = undoSnap, wasHeld = undoSnap.held;
+  undoSnap = null;
+  if (undoToast) { dismissToast(undoToast); undoToast = null; }
+  const back = list.filter(r => !rooms.includes(r));
+  for (const r of back) {
+    // Back in its old place: right after the nearest room that was before it and is still here.
+    const prev = list.slice(0, list.indexOf(r)).reverse().find(x => rooms.includes(x));
+    rooms.splice(prev ? rooms.indexOf(prev) + 1 : 0, 0, r);
+    if (wasHeld.has(r)) held.add(r);           // still "waiting" if it was before
+    grid.appendChild(makeTile(r));
+  }
+  if (!back.length) return;
+  if (back.includes(spot)) { spotRoom = spot; store.set("cg_spot", spot); }
+  if (back.includes(spot2)) { spotRoom2 = spot2; store.set("cg_spot2", spot2); }
+  saveRooms(); layout(); restartRotate(); renderFavs();
+  if (liveMap) applyLive();
+}
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z"
+      && !e.target.closest("input, select")) { e.preventDefault(); undoClose(); }
+});
+
+/* ================= Hidden rooms ================= */
+
+function saveHidden() {
+  store.set("cg_hidden", [...hiddenRooms]);
+  renderHidden();
+  if (!$("browse").hidden) renderBrowse(true);
+}
+function setHidden(n, hide) { hide ? hiddenRooms.add(n) : hiddenRooms.delete(n); saveHidden(); }
+function renderHidden() {
+  const box = $("hiddenList");
+  box.innerHTML = hiddenRooms.size ? "" : '<span class="dim">None.</span>';
+  for (const n of [...hiddenRooms].sort()) {
+    const b = document.createElement("button");
+    b.textContent = n + " ✕"; b.title = "Unhide " + n;
+    b.onclick = () => setHidden(n, false);
+    box.appendChild(b);
+  }
+  $("unhideAll").disabled = !hiddenRooms.size;
+}
+$("unhideAll").onclick = () => { hiddenRooms.clear(); saveHidden(); };
+renderHidden();
+
+/* ================= Pause while minimized ================= */
+
+window.cg.onMinimized(min => {
+  if (min && pauseMin) {
+    minPaused = true;
+    stopPreview();
+    grid.querySelectorAll(".player").forEach(p => { p.src = "about:blank"; });
+  } else if (!min && minPaused) {
+    minPaused = false;
+    grid.querySelectorAll(".tile:not(.parked)").forEach(loadTile);
+  }
+});
+$("pauseMinChk").checked = pauseMin;
+$("pauseMinChk").onchange = e => { pauseMin = e.target.checked; store.set("cg_pausemin", pauseMin); };
+
+/* ================= Frozen streams ================= */
+
+// Every 20 s each visible stream reports its playback time. If it hasn't moved for two checks
+// in a row (and the video isn't simply paused), the tile is reloaded. A stream that just
+// (re)loaded gets 30 s to start before it's checked.
+const FREEZE_EVERY = 20000, FREEZE_GRACE = 30000;
+async function checkFrozen() {
+  if (!freezeOn || document.hidden) return;
+  for (const tile of grid.querySelectorAll(".tile:not(.parked):not(.noembed)")) {
+    const s = statusOf(tile.dataset.room);
+    if ((s !== "public" && s !== "unknown") || Date.now() - (tile._loadedAt || 0) < FREEZE_GRACE) continue;
+    let st;
+    try { st = await window.cg.videoState(playerOf(tile).getWebContentsId()); } catch { continue; }
+    if ((!st && s === "unknown") || st?.paused) { tile._stuck = 0; continue; }   // no live info, or paused on purpose
+    const t = st ? st.t : -1;                                                      // no video at all counts as stuck
+    tile._stuck = t === tile._lastT ? (tile._stuck || 0) + 1 : 0;
+    tile._lastT = t;
+    if (tile._stuck >= 2) { console.info("[freeze] reloading", tile.dataset.room); loadTile(tile); }
+  }
+}
+setInterval(checkFrozen, FREEZE_EVERY);
+$("freezeChk").checked = freezeOn;
+$("freezeChk").onchange = e => { freezeOn = e.target.checked; store.set("cg_freeze", freezeOn); };
+
+/* ================= Browse live rooms ================= */
+
+const PAGE = 60;                // cards shown at a time
+let bShown = PAGE;
+let browseCfg = Object.assign({ q: "", tag: "", gender: "", min: 0, sort: "users", favOnly: false }, store.get("cg_browse", {}));
+
+function fmtSince(sec) {
+  const m = Math.floor(sec / 60);
+  return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+
+// keep = redraw in place (new live list, or a card changed) without jumping back to the top.
+function renderBrowse(keep = false) {
+  const list = $("bList"), scroll = list.scrollTop;
+  stopPreview();
+  list.innerHTML = "";
+  $("bMore").hidden = true;
+  if (!liveMap) {
+    $("bTag").innerHTML = '<option value="">All tags</option>';
+    $("bCount").textContent = !cfg.liveOn ? "Turn on the live check in ⚙ Settings to browse."
+                            : liveErr || "Loading the room list…";
+    return;
+  }
+  const { q, tag, gender, min, sort, favOnly } = browseCfg;
+  const pub = [...liveMap].filter(([n, r]) => r.show === "public" && (!gender || r.gender === gender)
+    && (!favOnly || favs.includes(n)) && !hiddenRooms.has(n));
+
+  // Tag menu: the most used tags among these rooms, plus the chosen one.
+  const counts = new Map();
+  for (const [, r] of pub) for (const t of r.tags) counts.set(t, (counts.get(t) || 0) + 1);
+  const top = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 80);
+  if (tag && !top.some(([t]) => t === tag)) top.unshift([tag, counts.get(tag) || 0]);
+  const sel = $("bTag");
+  sel.innerHTML = '<option value="">All tags</option>';
+  for (const [t, c] of top) sel.add(new Option(`#${t} (${c})`, t));
+  sel.value = tag;
+
+  const hits = pub.filter(([n, r]) => (r.users || 0) >= min
+      && (!tag || r.tags.includes(tag))
+      && (!q || n.includes(q) || r.subject.toLowerCase().includes(q) || r.tags.some(t => t.includes(q))))
+    .sort(sort === "new" ? (a, b) => a[1].since - b[1].since : (a, b) => (b[1].users || 0) - (a[1].users || 0));
+
+  $("bCount").textContent = `${hits.length.toLocaleString()} of ${pub.length.toLocaleString()} public rooms` +
+    ` · updated ${new Date(liveAt).toLocaleTimeString()}`;
+  const standins = new Set(Object.values(covers));
+  for (const [n, r] of hits.slice(0, bShown)) list.appendChild(browseCard(n, r, standins));
+  $("bMore").hidden = hits.length <= bShown;
+  if (keep) list.scrollTop = scroll;
+}
+
+function browseCard(n, r, standins) {
+  const inGrid = rooms.includes(n);
+  const card = document.createElement("div");
+  card.className = "b-card" + (inGrid || standins.has(n) ? " ingrid" : "");
+  card.innerHTML = `<div class="b-img"><img alt="" loading="lazy"></div><div class="b-info">
+    <div class="b-head"><b></b>
+      <button class="fav">♥</button><button class="ext" title="Open their room in your web browser">↗</button><button class="hide" title="Hide this room from Browse and stand-ins">🚫</button><button class="go"></button></div>
+    <div class="dim stats"></div><div class="subj"></div><div class="tags"></div></div>`;
+  const img = card.querySelector("img");
+  img.onerror = () => img.removeAttribute("src");     // no broken-picture icon
+  if (r.image) img.src = r.image;
+  card.querySelector("b").textContent = n;
+  card.querySelector(".stats").textContent = `👁 ${r.users ?? "?"} viewers · live ${fmtSince(r.since)}`;
+  card.querySelector(".subj").textContent = r.subject;
+  card.querySelector(".subj").title = r.subject;
+  const fav = card.querySelector(".fav");
+  fav.classList.toggle("is", favs.includes(n));
+  fav.title = favs.includes(n) ? "Remove from favorites" : "Add to favorites";
+  fav.onclick = () => { toggleFav(n); renderBrowse(true); };
+  card.querySelector(".ext").onclick = () => openRoom(n);
+  card.querySelector(".hide").onclick = () => setHidden(n, true);
+  const go = card.querySelector(".go");
+  go.textContent = inGrid ? "−" : "+";
+  go.title = inGrid ? "Remove from grid" : "Add to grid";
+  const pic = card.querySelector(".b-img");
+  go.onclick = pic.onclick = () => { stopPreview(); inGrid ? removeRoom(n) : addRooms([n]); renderBrowse(true); };
+  if (!inGrid) pic.title = "Add to grid";
+  pic.onmouseenter = () => { stopPreview(); previewTimer = setTimeout(() => startPreview(pic, n), 400); };
+  pic.onmouseleave = stopPreview;
+  const tags = card.querySelector(".tags");
+  for (const t of r.tags.slice(0, 8)) {
+    const b = document.createElement("button");
+    b.textContent = "#" + t; b.title = "Show only #" + t;
+    b.onclick = () => setBrowse({ tag: t });
+    tags.appendChild(b);
+  }
+  return card;
+}
+
+// Hovering a favorite or a Browse picture plays the room (muted, video only) over its picture. One at a time.
+function startPreview(pic, n) {
+  const pv = document.createElement("div");
+  pv.className = "b-live";
+  pv.innerHTML = '<div class="vid"></div>';
+  const player = makePlayer(pv);          // starts muted: pv has no sound setting
+  player.src = urlFor(n, true);
+  pv.firstChild.appendChild(player);
+  pic.appendChild(pv);
+  previewEl = pv;
+}
+function stopPreview() {
+  clearTimeout(previewTimer);
+  previewEl?.remove(); previewEl = null;
+}
+
+function setBrowse(change) {
+  // A field also reports "changed" when it loses focus; redrawing then would swallow the click that moved focus.
+  if (Object.entries(change).every(([k, v]) => browseCfg[k] === v)) return;
+  Object.assign(browseCfg, change);
+  store.set("cg_browse", browseCfg);
+  bShown = PAGE; $("bList").scrollTop = 0; renderBrowse();
+}
+$("bSearch").value = browseCfg.q;
+$("bGender").value = browseCfg.gender;
+$("bMin").value = browseCfg.min || "";
+$("bSort").value = browseCfg.sort;
+$("bFav").checked = browseCfg.favOnly;
+$("bSearch").oninput = e => setBrowse({ q: e.target.value.trim().toLowerCase() });
+$("bTag").onchange = e => setBrowse({ tag: e.target.value });
+$("bGender").onchange = e => setBrowse({ gender: e.target.value });
+$("bMin").onchange = e => setBrowse({ min: Math.max(0, +e.target.value || 0) });
+$("bSort").onchange = e => setBrowse({ sort: e.target.value });
+$("bFav").onchange = e => setBrowse({ favOnly: e.target.checked });
+$("bMore").onclick = () => { bShown += PAGE; renderBrowse(true); };
+
+/* ================= Background ================= */
+
+// Color and optional picture behind the tiles. The picture is shrunk to screen size and kept
+// inside the app (so the original file can be moved or deleted).
+const BG_MAX = 2560;   // longest side, in pixels
+let bg = Object.assign({ color: "#000000", fit: "cover" }, store.get("cg_bg", {}));
+let bgImg = store.get("cg_bgimg", "");
+if (!/^data:image\/[a-z+]+;base64,[A-Za-z0-9+/=]+$/.test(bgImg)) bgImg = "";   // only a stored picture, nothing else
+const bgHint = t => { $("bgHint").textContent = t || "Shows behind the tiles."; };
+
+function applyBg() {
+  const tile = bg.fit === "tile";
+  Object.assign(stage.style, {
+    backgroundColor: bg.color,
+    backgroundImage: bgImg ? `url("${bgImg}")` : "",
+    backgroundSize: tile ? "auto" : bg.fit,
+    backgroundRepeat: tile ? "repeat" : "no-repeat",
+    backgroundPosition: "center"
+  });
+  $("bgRemove").disabled = !bgImg;
+}
+const saveBg = () => { store.set("cg_bg", bg); applyBg(); };
+
+$("bgColor").value = bg.color;
+$("bgFit").value = bg.fit;
+$("bgColor").oninput = e => { bg.color = e.target.value; saveBg(); };
+$("bgFit").onchange = e => { bg.fit = e.target.value; saveBg(); };
+$("bgPick").onclick = () => $("bgFile").click();
+$("bgRemove").onclick = () => { bgImg = ""; localStorage.removeItem("cg_bgimg"); applyBg(); bgHint(); };
+$("bgFile").onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  let pic;
+  try { pic = await createImageBitmap(f); } catch { bgHint("Couldn't open that file as a picture."); return; }
+  const k = Math.min(1, BG_MAX / Math.max(pic.width, pic.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(pic.width * k); c.height = Math.round(pic.height * k);
+  c.getContext("2d").drawImage(pic, 0, 0, c.width, c.height);
+  pic.close();
+  const url = c.toDataURL("image/webp", 0.85);
+  if (!store.set("cg_bgimg", url)) { bgHint("That picture is too big to keep. Try a smaller one."); return; }
+  bgImg = url; applyBg(); bgHint();
+};
+applyBg(); bgHint();
+
+/* ================= Controls ================= */
+
+function applyShield() {
+  document.body.classList.toggle("unshielded", !shield);
+  $("shieldChk").checked = shield;
+}
+function applyCollapsed() {
+  document.body.classList.toggle("collapsed", collapsed);
+  requestAnimationFrame(layout);
+}
+
+$("addBtn").onclick = () => { addRooms(splitNames($("roomInput").value)); $("roomInput").value = ""; };
+$("roomInput").addEventListener("keydown", e => { if (e.key === "Enter") $("addBtn").click(); });
+$("clearBtn").onclick = () => {
+  if (!rooms.length) return;
+  rememberClose(`All ${rooms.length} tiles`);
+  rooms = []; spotRoom = spotRoom2 = null; saveRooms(); render();
+};
+
+$("layoutSel").value = mode;
+$("layoutSel").onchange = e => {
+  mode = e.target.value; store.set("cg_mode", mode);
+  if (mode === "grid" && movesSpot()) stopRotation();
+  layout();
+};
+$("spotPos").value = spotPos;
+$("spotPos").onchange = e => { spotPos = e.target.value; store.set("cg_spotpos", spotPos); layout(); };
+$("cols").value = cols;
+$("cols").onchange = e => { cols = e.target.value; store.set("cg_cols", cols); layout(); };
+
+$("rotSel").value = rotMode;
+$("rotSel").onchange = e => { rotMode = e.target.value; store.set("cg_rot", rotMode); restartRotate(true); };
+$("rotSec").value = rotSec;
+$("rotSec").onchange = e => {
+  rotSec = Math.max(5, parseInt(e.target.value, 10) || 30); e.target.value = rotSec;
+  store.set("cg_rotsec", rotSec); restartRotate();
+};
+
+$("shieldChk").onchange = e => { shield = e.target.checked; store.set("cg_shield", shield); applyShield(); };
+$("fullPlayerChk").checked = fullPlayer;
+$("fullPlayerChk").onchange = e => {
+  fullPlayer = e.target.checked; store.set("cg_fullplayer", fullPlayer);
+  grid.querySelectorAll(".tile").forEach(t => { if (!t.classList.contains("parked")) loadTile(t); });
+};
+$("fillZoom").value = String(fillZoom);
+if ($("fillZoom").value !== String(fillZoom)) $("fillZoom").value = "1.333";
+$("fillZoom").onchange = e => { fillZoom = +e.target.value; store.set("cg_fillzoom", fillZoom); layout(); };
+$("fsBtn").onclick = () => toggleFs(stage);
+$("exitFs").onclick = () => document.exitFullscreen();
+$("closeSide").onclick = () => { collapsed = true; store.set("cg_collapsed", true); applyCollapsed(); };
+// Pop-up window: opened by a button, closed with ✕, Esc or a click outside the box.
+function modal(id, openId, onOpen, onClose) {
+  const win = $(id), hide = () => { win.hidden = true; onClose?.(); };
+  $(openId).onclick = () => { win.hidden = false; onOpen(); };
+  win.querySelector(".close").onclick = hide;
+  win.addEventListener("click", e => { if (e.target === win) hide(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !win.hidden) hide(); });
+}
+modal("settings", "settingsBtn", () => $("settings").querySelector(".close").focus());
+modal("browse", "browseBtn", () => { bShown = PAGE; renderBrowse(); $("bSearch").focus(); }, stopPreview);
+$("openSide").onclick = () => { collapsed = false; store.set("cg_collapsed", false); applyCollapsed(); };
+
+$("liveOn").checked = cfg.liveOn;
+$("standinOn").checked = cfg.standinOn;
+$("pollSec").value = cfg.pollSec;
+$("wm").value = cfg.wm;
+$("liveOn").onchange = e => { cfg.liveOn = e.target.checked; saveCfg(); restartPoll(); updateAlertHint(); };
+$("standinOn").onchange = e => { cfg.standinOn = e.target.checked; saveCfg(); if (!cfg.standinOn) uncoverAll(); else applyLive(); updateLiveStatus(); };
+$("pollSec").onchange = e => { cfg.pollSec = Math.max(30, +e.target.value || 60); e.target.value = cfg.pollSec; saveCfg(); restartPoll(); };
+// Accepts the bare code or a whole affiliate link (takes the wm= or campaign= value from it).
+function parseCode(v) {
+  v = v.trim();
+  const m = v.match(/[?&](?:wm|campaign)=([^&#\s]+)/i);
+  return m ? decodeURIComponent(m[1]) : v.replace(/[^A-Za-z0-9_\-]/g, "");
+}
+$("wm").onchange = e => { cfg.wm = parseCode(e.target.value); e.target.value = cfg.wm; saveCfg(); restartPoll(); };
+if (cfg.wm !== parseCode(cfg.wm)) { cfg.wm = parseCode(cfg.wm); $("wm").value = cfg.wm; saveCfg(); }
+
+applyShield();
+applyCollapsed();
+render();
+restartPoll();
+</script>
+</body>
+</html>
