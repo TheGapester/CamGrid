@@ -5,7 +5,7 @@
 <title>Cam Grid</title>
 <!-- Backstop: only this page's own script (checksum kept current by scripts/seal-csp.mjs), no network calls, no forms, no plugins. -->
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'sha256-88RWk/jybkpUNe2UXD9vKwm2I5IL56TPsgmRTM+UJNw='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
+      content="default-src 'none'; script-src 'sha256-mDDBYIhqQ+eXtusbAqUtNs21h7AjHYbGsQjEu9DKo9o='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { --bg:#0b0b0d; --panel:#16161a; --line:#2a2a31; --text:#e8e8ec; --dim:#8b8b96; --accent:#f0a020; --fav:#ff5c8a; }
@@ -436,7 +436,7 @@
 <script>
 // This page's version (x.y.z), and the app level (main.js/preload.js) it needs. Raise UI_VERSION
 // for every published update; raise NEEDS_BRIDGE only when the page needs something new from the app.
-const UI_VERSION = "1.0.1";
+const UI_VERSION = "1.0.2";
 const NEEDS_BRIDGE = 7;
 
 // Address each tile loads; {room} is the room name, {player} picks video-only or the full player.
@@ -1461,6 +1461,9 @@ function sendVolume(tile) {
   if (tile.dataset.muted !== "0") return;
   try { window.cg.setVolume(playerOf(tile).getWebContentsId(), volOf(tile.dataset.room) / 100); } catch {}
 }
+
+// A stream that restarts, reconnects or starts late can come back muted, so the sound is set again every 10 s.
+setInterval(() => grid.querySelectorAll('.tile[data-muted="0"]').forEach(sendVolume), 10000);
 
 function setTileSound(tile, on) {
   if (on && soloSound) {
