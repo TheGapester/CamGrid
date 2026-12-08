@@ -5,7 +5,7 @@
 <title>Cam Grid</title>
 <!-- Backstop: only this page's own script (checksum kept current by scripts/seal-csp.mjs), no network calls, no forms, no plugins. -->
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'sha256-mDDBYIhqQ+eXtusbAqUtNs21h7AjHYbGsQjEu9DKo9o='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
+      content="default-src 'none'; script-src 'sha256-nm72qDjeF2AO9YrWIK4iD6FuGVH9lXtoc9gBoepL4YE='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { --bg:#0b0b0d; --panel:#16161a; --line:#2a2a31; --text:#e8e8ec; --dim:#8b8b96; --accent:#f0a020; --fav:#ff5c8a; }
@@ -298,6 +298,8 @@
       <button id="favAddLive" title="Add every favorite that's live and public">Add live</button>
     </div>
     <label class="row"><span class="dim" title="Hides offline favorites. Rooms in a private, group or away show stay listed, marked as such.">Show live only</span><input id="favLiveOnly" type="checkbox"></label>
+    <label class="row"><span class="dim" title="Every few seconds the favorite that has been on screen longest gives its place to the live favorite that has been off screen longest. Needs the live check on.">Rotate favorites</span><input id="favRot" type="checkbox"></label>
+    <label class="row" id="favRotWrap"><span class="dim">Swap every (seconds)</span><input id="favRotSec" type="number" min="10" step="10"></label>
     <div id="favList"></div>
     <p class="hint">Click a name to add it to the grid. ♥ on a tile also adds or removes it. 🥇 makes a favorite a preferred stand-in.</p>
   </section>
@@ -340,6 +342,11 @@
     <label class="row"><span class="dim" title="Turning sound on for one tile mutes the others.">One tile with sound at a time</span><input id="soloChk" type="checkbox"></label>
     <div class="row split"><button id="muteAll" title="Mute every tile">🔇 Mute all</button></div>
     <p class="hint">Use 🔇 / 🔊 on each tile to turn its sound on or off.</p>
+  </section>
+  <section>
+    <h2>Hotkeys</h2>
+    <div id="keyList"></div>
+    <p class="hint" id="keyHint"></p>
   </section>
 
   <section>
@@ -436,8 +443,8 @@
 <script>
 // This page's version (x.y.z), and the app level (main.js/preload.js) it needs. Raise UI_VERSION
 // for every published update; raise NEEDS_BRIDGE only when the page needs something new from the app.
-const UI_VERSION = "1.0.2";
-const NEEDS_BRIDGE = 7;
+const UI_VERSION = "1.2.0";
+const NEEDS_BRIDGE = 8;
 
 // Address each tile loads; {room} is the room name, {player} picks video-only or the full player.
 const EMBED_URL = "https://chaturbate.com/embed/{room}/?tour=dTm0{player}&mobileRedirect=never";
@@ -483,7 +490,7 @@ let freezeOn    = store.get("cg_freeze", true);                  // reload strea
 let alertCfg = Object.assign({ on: false, chime: true, desk: false }, store.get("cg_alerts2", {}));
 let alertFor = new Set(store.get("cg_alertfor", []));        // favorites you turned alerts on for
 let fullPlayer = store.get("cg_fullplayer", false);   // false = video only (one big link), true = Chaturbate's full player with controls
-let cfg = Object.assign({ liveOn: true, standinOn: true, pollSec: 60, wm: "" }, store.get("cg_live2", {}));
+let cfg = Object.assign({ liveOn: true, standinOn: true, pollSec: 60, wm: "", rotFav: false, rotFavSec: 120 }, store.get("cg_live2", {}));
 let previewTimer = null, previewEl = null;   // live preview while hovering a favorite or a Browse card
 let covers = {};                               // slot -> stand-in room currently shown in its place
 
@@ -1232,6 +1239,32 @@ function replaceSlot(slot, keep = false) {
   if (spotRoom2 === slot) { spotRoom2 = next ?? null; store.set("cg_spot2", spotRoom2); }
 }
 
+// Rotating favorites: every N seconds the favorite on screen longest gives its place to the live
+// favorite that has been off screen longest, so each live favorite gets a turn. The place keeps
+// its sound setting and fullscreen.
+const turn = {};          // room -> when it last came on or went off the screen
+let favRotTimer = null;
+function rotateFavs() {
+  if (!liveMap || minPaused) return;
+  const onScreen = new Set([...rooms, ...Object.values(covers)]);
+  const oldest = (a, b) => (turn[a] || 0) - (turn[b] || 0);
+  const next = favs.filter(n => statusOf(n) === "public" && !onScreen.has(n) && !skipped.has(n) && !noEmbed.has(n) && !hiddenRooms.has(n)).sort(oldest)[0];
+  const out = rooms.filter(r => favs.includes(r) && !covers[r] && !held.has(r) && statusOf(r) === "public").sort(oldest)[0];
+  const vis = out && slotTile(out);
+  if (!next || !vis) return;
+  rooms[rooms.indexOf(out)] = next;
+  retarget(vis, next, next, false);
+  turn[out] = turn[next] = Date.now();
+  delete lastShow[out]; lastShow[next] = "public";
+  if (spotRoom === out) { spotRoom = next; store.set("cg_spot", spotRoom); }
+  if (spotRoom2 === out) { spotRoom2 = next; store.set("cg_spot2", spotRoom2); }
+  saveRooms(); paintTiles(); renderFavs(); layout();
+}
+function restartFavRot() {
+  clearInterval(favRotTimer); favRotTimer = null;
+  if (cfg.rotFav) favRotTimer = setInterval(rotateFavs, Math.max(10, +cfg.rotFavSec || 120) * 1000);
+}
+
 function uncoverAll() {
   Object.keys(covers).forEach(uncoverSlot);
   layout();
@@ -1526,6 +1559,65 @@ window.cg.onAppUpdateProgress(p => updStatus(`Downloading the app update… ${p}
 $("updCheck").onclick = () => checkUpdate();
 $("updApply").onclick = () => { $("updApply").hidden = true; updAction(); };
 checkUpdate(true);
+
+/* ================= Hotkeys ================= */
+
+// Moves to the next tile: the spotlight too when the layout has one, and the sound follows.
+function nextTile() {
+  if (rooms.length < 2) return;
+  if (mode === "grid") { const cur = soundSlot(); soundTo(cur ? nextOf(cur) : rooms[0]); return; }
+  ensureSpot(); spotlight(nextOf(spotRoom), false); soundTo(spotRoom);
+}
+const HOTKEYS = {
+  mute: { label: "Mute all", run: () => $("muteAll").click() },
+  fs:   { label: "Fullscreen the grid", run: () => $("fsBtn").click() },
+  next: { label: "Next tile", run: nextTile }
+};
+const RESERVED = ["Ctrl+Z", "F12"];                       // already used by the app
+const keys = Object.fromEntries(Object.entries(store.get("cg_keys", {})).filter(([id, k]) => HOTKEYS[id] && typeof k === "string"));
+let recording = null;                                     // the action waiting for you to press its key
+
+const keyName = k => (k.ctrl ? "Ctrl+" : "") + (k.alt ? "Alt+" : "") + (k.shift ? "Shift+" : "") +
+  (k.key === " " ? "Space" : k.key.length === 1 ? k.key.toUpperCase() : k.key);
+const keyHint = t => { $("keyHint").textContent = t; };
+
+function renderKeys() {
+  $("keyList").replaceChildren(...Object.entries(HOTKEYS).map(([id, h]) => {
+    const row = document.createElement("label"), name = document.createElement("span"), b = document.createElement("button");
+    row.className = "row"; name.className = "dim"; name.textContent = h.label;
+    b.textContent = recording === id ? "Press a key…" : keys[id] || "Not set";
+    b.onclick = () => { recording = recording === id ? null : id; keyHint(recording ? "Esc cancels. Backspace clears." : ""); renderKeys(); };
+    row.append(name, b);
+    return row;
+  }));
+}
+
+// True when the key was used (to set a hotkey, or to run one).
+function onKey(k) {
+  if (["Control", "Shift", "Alt", "Meta"].includes(k.key)) return false;
+  const name = keyName(k);
+  if (recording) {
+    const id = recording, other = Object.keys(keys).find(a => a !== id && keys[a] === name);
+    recording = null; keyHint("");
+    if (k.key === "Backspace" || k.key === "Delete") delete keys[id];
+    else if (k.key !== "Escape") {
+      if (RESERVED.includes(name)) keyHint("The app already uses that key.");
+      else if (other) keyHint(`Already used for "${HOTKEYS[other].label}".`);
+      else keys[id] = name;
+    }
+    store.set("cg_keys", keys); renderKeys();
+    return true;
+  }
+  const id = Object.keys(keys).find(a => keys[a] === name);
+  if (id) HOTKEYS[id].run();
+  return !!id;
+}
+document.addEventListener("keydown", e => {
+  if (!recording && e.target.closest("input, select, textarea")) return;
+  if (onKey({ key: e.key, ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey }) || recording) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+window.cg.onKey(k => { if (!recording) onKey(k); });      // keys pressed while a stream has focus
+renderKeys();
 
 /* ================= Backup: export / import ================= */
 
@@ -2092,12 +2184,18 @@ function modal(id, openId, onOpen, onClose) {
   win.addEventListener("click", e => { if (e.target === win) hide(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !win.hidden) hide(); });
 }
-modal("settings", "settingsBtn", () => $("settings").querySelector(".close").focus());
+modal("settings", "settingsBtn", () => $("settings").querySelector(".close").focus(), () => { recording = null; keyHint(""); renderKeys(); });
 modal("browse", "browseBtn", () => { bShown = PAGE; renderBrowse(); $("bSearch").focus(); }, stopPreview);
 $("openSide").onclick = () => { collapsed = false; store.set("cg_collapsed", false); applyCollapsed(); };
 
 $("liveOn").checked = cfg.liveOn;
 $("standinOn").checked = cfg.standinOn;
+$("favRot").checked = cfg.rotFav;
+$("favRotSec").value = cfg.rotFavSec;
+$("favRotWrap").style.display = cfg.rotFav ? "" : "none";
+$("favRot").onchange = e => { cfg.rotFav = e.target.checked; $("favRotWrap").style.display = cfg.rotFav ? "" : "none"; saveCfg(); restartFavRot(); };
+$("favRotSec").onchange = e => { cfg.rotFavSec = Math.max(10, +e.target.value || 120); e.target.value = cfg.rotFavSec; saveCfg(); restartFavRot(); };
+restartFavRot();
 $("pollSec").value = cfg.pollSec;
 $("wm").value = cfg.wm;
 $("liveOn").onchange = e => { cfg.liveOn = e.target.checked; saveCfg(); restartPoll(); updateAlertHint(); };
