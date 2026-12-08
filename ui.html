@@ -5,7 +5,7 @@
 <title>Cam Grid</title>
 <!-- Backstop: only this page's own script (checksum kept current by scripts/seal-csp.mjs), no network calls, no forms, no plugins. -->
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'sha256-nm72qDjeF2AO9YrWIK4iD6FuGVH9lXtoc9gBoepL4YE='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
+      content="default-src 'none'; script-src 'sha256-pIFB2aOZTyO5YfxotbsBbPb9qDrgt+/s2wC0h88VqlE='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { --bg:#0b0b0d; --panel:#16161a; --line:#2a2a31; --text:#e8e8ec; --dim:#8b8b96; --accent:#f0a020; --fav:#ff5c8a; }
@@ -136,6 +136,8 @@
   .bar .name { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .bar button { padding:0 6px; font-size:12px; line-height:18px; }
   .bar .fav.is { color:var(--fav); border-color:var(--fav); }
+  .bar .pin.is { border-color:var(--accent); }
+  .bar .pin:not(.is) { filter:grayscale(1); opacity:.6; }
   .bar .fit { min-width:34px; }
   .bar .fit.fill { color:var(--accent); border-color:var(--accent); }
 
@@ -443,7 +445,7 @@
 <script>
 // This page's version (x.y.z), and the app level (main.js/preload.js) it needs. Raise UI_VERSION
 // for every published update; raise NEEDS_BRIDGE only when the page needs something new from the app.
-const UI_VERSION = "1.2.0";
+const UI_VERSION = "1.3.0";
 const NEEDS_BRIDGE = 8;
 
 // Address each tile loads; {room} is the room name, {player} picks video-only or the full player.
@@ -500,7 +502,11 @@ const q = s => CSS.escape(s);
 const slotTile    = slot => grid.querySelector(`.tile:not(.standin-tile)[data-slot="${q(slot)}"]`);
 const standinTile = slot => grid.querySelector(`.tile.standin-tile[data-slot="${q(slot)}"]`);
 const shownTile   = slot => covers[slot] ? standinTile(slot) : slotTile(slot);
-const saveRooms = () => store.set("cg_rooms", rooms);
+const pins = new Set(store.get("cg_pins", []));   // places that stay out of every automatic rotation
+const saveRooms = () => {
+  for (const r of pins) if (!rooms.includes(r)) pins.delete(r);
+  store.set("cg_pins", [...pins]); store.set("cg_rooms", rooms);
+};
 const saveCfg = () => store.set("cg_live2", cfg);
 
 function cleanName(s) {
@@ -776,6 +782,7 @@ function makeTile(name, slot = name, isStandin = false, load = true) {
       <span class="viewers"></span>
       <button class="snd" title="Sound on/off">🔇</button>
       <input class="vol" type="range" min="0" max="100" step="5" title="Volume">
+      <button class="pin" title="Pin: keep this tile out of the automatic rotations">📍</button>
       <button class="fav" title="Favorite">♥</button>
       <button class="star" title="Put in spotlight">★</button>
       <button class="fit" title="Fit: show the whole picture · Fill: zoom to fill the tile">Fit</button>
@@ -813,6 +820,12 @@ function makeTile(name, slot = name, isStandin = false, load = true) {
   tile.querySelector(".fit").onclick = () => toggleFit(tile);
   tile.querySelector(".fs").onclick = () => toggleFs(tile);
   tile.querySelector(".keep").onclick = () => keepStandin(tile.dataset.slot);
+  tile.querySelector(".pin").classList.toggle("is", pins.has(slot));
+  tile.querySelector(".pin").onclick = () => {
+    const s = tile.dataset.slot;
+    pins.has(s) ? pins.delete(s) : pins.add(s);
+    saveRooms(); paintTiles();
+  };
   tile.querySelector(".del").onclick = () => isSI() ? skipStandin(tile.dataset.slot) : removeRoom(tile.dataset.slot);
   tile.querySelector(".shield").onclick = () => {
     if (bigMode() && tile.dataset.slot !== spotRoom) spotlight(tile.dataset.slot, true);
@@ -973,10 +986,17 @@ function soundTo(slot) {
   });
 }
 
+// Pinned tiles are left as they are: the spotlight and the sound neither leave them nor move onto them.
+const nextFree = r => { for (let i = 1; i < rooms.length; i++) { const n = rooms[(rooms.indexOf(r) + i) % rooms.length]; if (!pins.has(n)) return n; } return r; };
+
 function rotateStep() {
   if (rooms.length < 2) return;
-  if (movesSpot()) { ensureSpot(); spotlight(nextOf(spotRoom), false); }   // "both": sound follows
-  else if (movesSound()) { const cur = soundSlot(); soundTo(cur ? nextOf(cur) : rooms[0]); }
+  if (movesSpot()) { ensureSpot(); if (!pins.has(spotRoom)) spotlight(nextFree(spotRoom), false); }   // "both": sound follows
+  else if (movesSound()) {
+    const cur = soundSlot();
+    if (cur && pins.has(cur)) return;
+    soundTo(cur ? nextFree(cur) : rooms.find(r => !pins.has(r)) ?? rooms[0]);
+  }
 }
 
 // starting = true when you switch rotation on: "Spotlight + sound" then gives the
@@ -1028,6 +1048,7 @@ function paintTile(tile) {
   const u = liveMap?.get(name)?.users;
   tile.querySelector(".viewers").textContent = s === "public" && u != null ? "👁 " + u : "";
   tile.querySelector(".fav").classList.toggle("is", favs.includes(name));
+  tile.querySelector(".pin").classList.toggle("is", pins.has(tile.dataset.slot));
   if (!tile.classList.contains("standin-tile")) {
     const si = tile.querySelector(".standin");
     const waiting = held.has(name);
@@ -1249,7 +1270,7 @@ function rotateFavs() {
   const onScreen = new Set([...rooms, ...Object.values(covers)]);
   const oldest = (a, b) => (turn[a] || 0) - (turn[b] || 0);
   const next = favs.filter(n => statusOf(n) === "public" && !onScreen.has(n) && !skipped.has(n) && !noEmbed.has(n) && !hiddenRooms.has(n)).sort(oldest)[0];
-  const out = rooms.filter(r => favs.includes(r) && !covers[r] && !held.has(r) && statusOf(r) === "public").sort(oldest)[0];
+  const out = rooms.filter(r => favs.includes(r) && !covers[r] && !held.has(r) && !pins.has(r) && statusOf(r) === "public").sort(oldest)[0];
   const vis = out && slotTile(out);
   if (!next || !vis) return;
   rooms[rooms.indexOf(out)] = next;
