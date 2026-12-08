@@ -2,7 +2,7 @@
 
 Watch several Chaturbate rooms at once, in one window on Windows.
 
-**[Download Cam Grid 1.0.1](https://github.com/TheGapester/CamGrid/releases/download/v1.0.1/CamGrid-Setup-1.0.1.exe)** · [all releases](https://github.com/TheGapester/CamGrid/releases)
+**[Download Cam Grid 1.2.0](https://github.com/TheGapester/CamGrid/releases/download/v1.2.0/CamGrid-Setup-1.2.0.exe)** · [all releases](https://github.com/TheGapester/CamGrid/releases)
 
 Windows 10 or 11, 64-bit. Adults (18+) only.
 
