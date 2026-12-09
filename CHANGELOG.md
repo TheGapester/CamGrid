@@ -1,0 +1,29 @@
+# Cam Grid changelog
+
+## 1.5.0
+- A counter under the favorites list shows how many favorites you have and how many are online (private and group shows count as online).
+
+## 1.4.0
+- Settings → Updates has a "What's new" box showing this list.
+
+## 1.3.0
+- Pin a tile (📍 in its bar) to keep it out of the automatic rotations.
+
+## 1.2.0
+- Rotate favorites: a checkbox under "Show live only" swaps the favorite that has been on screen longest for the live favorite that has been off screen longest, every N seconds.
+
+## 1.1.0
+- Hotkeys in Settings: Mute all, Fullscreen the grid and Next tile. They also work while a stream has focus.
+
+## 1.0.2
+- Sound is set again every 10 seconds, so a stream that restarts or comes back muted starts playing again.
+
+## 1.0.1
+- One "Install update" button in Settings → Updates (installs the app build when there is one, otherwise the page).
+
+## 1.0.0
+- First stable release.
+- Streams can no longer ask for the camera, microphone, location or notifications, and the grid page only runs its own script.
+
+## Earlier versions (0.0.x)
+- Layouts, favorites with live status, stand-ins, go-live alerts, Browse live rooms, hidden rooms, undo close, frozen-stream reload, pause while minimized, custom background, backups, and self-updates from GitHub.
