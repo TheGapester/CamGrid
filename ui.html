@@ -5,7 +5,7 @@
 <title>Cam Grid</title>
 <!-- Backstop: only this page's own script (checksum kept current by scripts/seal-csp.mjs), no network calls, no forms, no plugins. -->
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'sha256-pIFB2aOZTyO5YfxotbsBbPb9qDrgt+/s2wC0h88VqlE='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
+      content="default-src 'none'; script-src 'sha256-lYmXA8jQsfda5S8y96U+t6I87bor/5c2/YwJ8c58UjQ='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { --bg:#0b0b0d; --panel:#16161a; --line:#2a2a31; --text:#e8e8ec; --dim:#8b8b96; --accent:#f0a020; --fav:#ff5c8a; }
@@ -39,6 +39,7 @@
   .full { width:100%; }
   label.row { justify-content:space-between; }
   .hint { font-size:12px; color:var(--dim); margin:4px 0 0; }
+  #changelog { white-space:pre-wrap; font:12px/1.4 inherit; color:var(--dim); max-height:220px; overflow:auto; margin:4px 0 0; }
 
   #favList { display:flex; flex-direction:column; gap:3px; max-height:40vh; overflow-y:auto; }
   .fav-item { display:flex; align-items:center; gap:6px; padding:4px 6px; border:1px solid var(--line);
@@ -303,6 +304,7 @@
     <label class="row"><span class="dim" title="Every few seconds the favorite that has been on screen longest gives its place to the live favorite that has been off screen longest. Needs the live check on.">Rotate favorites</span><input id="favRot" type="checkbox"></label>
     <label class="row" id="favRotWrap"><span class="dim">Swap every (seconds)</span><input id="favRotSec" type="number" min="10" step="10"></label>
     <div id="favList"></div>
+    <p class="hint" id="favCount"></p>
     <p class="hint">Click a name to add it to the grid. ♥ on a tile also adds or removes it. 🥇 makes a favorite a preferred stand-in.</p>
   </section>
 
@@ -377,6 +379,7 @@
       <button id="updApply" class="primary" hidden>Install update</button>
     </div>
     <p class="hint" id="updStatus"></p>
+    <details id="logBox"><summary class="hint">What's new</summary><pre id="changelog"></pre></details>
   </section>
   <section>
     <h2>Background</h2>
@@ -445,8 +448,8 @@
 <script>
 // This page's version (x.y.z), and the app level (main.js/preload.js) it needs. Raise UI_VERSION
 // for every published update; raise NEEDS_BRIDGE only when the page needs something new from the app.
-const UI_VERSION = "1.3.0";
-const NEEDS_BRIDGE = 8;
+const UI_VERSION = "1.5.0";
+const NEEDS_BRIDGE = 9;
 
 // Address each tile loads; {room} is the room name, {player} picks video-only or the full player.
 const EMBED_URL = "https://chaturbate.com/embed/{room}/?tour=dTm0{player}&mobileRedirect=never";
@@ -1577,7 +1580,12 @@ async function installAppUpdate() {
   else updStatus(`Installing version ${r.version}. Cam Grid will close and reopen.`);
 }
 window.cg.onAppUpdateProgress(p => updStatus(`Downloading the app update… ${p}%`));
-$("updCheck").onclick = () => checkUpdate();
+async function showChangelog() {
+  const r = await window.cg.changelog();
+  $("changelog").textContent = r.error ? `Couldn't load it: ${r.error}.` : r.text.replace(/^# .*\n+/, "") || "Nothing published yet.";
+}
+$("logBox").ontoggle = () => { if ($("logBox").open) showChangelog(); };
+$("updCheck").onclick = () => { checkUpdate(); if ($("logBox").open) showChangelog(); };
 $("updApply").onclick = () => { $("updApply").hidden = true; updAction(); };
 checkUpdate(true);
 
@@ -1766,6 +1774,8 @@ function toggleFav(room) {
 function renderFavs() {
   const box = $("favList");
   hidePreview();
+  $("favCount").textContent = !favs.length ? "" : `${favs.length} favorite${favs.length > 1 ? "s" : ""}` +
+    (liveMap ? ` · ${favs.filter(n => statusOf(n) !== "offline").length} online` : "");
   box.innerHTML = "";
   if (!favs.length) { box.innerHTML = '<span class="dim" style="font-size:12px">No favorites yet.</span>'; return; }
   const rank = s => ({ public: 0, offline: 2, unknown: 3 }[s] ?? 1);
