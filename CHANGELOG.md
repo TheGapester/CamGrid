@@ -1,5 +1,8 @@
 # Cam Grid changelog
 
+## 1.6.0
+- A log box in Settings shows what the app is doing and any errors (crashed or frozen streams, failed loads, live-check problems), kept between restarts, with Copy and Clear.
+
 ## 1.5.0
 - A counter under the favorites list shows how many favorites you have and how many are online (private and group shows count as online).
 
