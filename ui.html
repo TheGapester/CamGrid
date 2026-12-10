@@ -5,7 +5,7 @@
 <title>Cam Grid</title>
 <!-- Backstop: only this page's own script (checksum kept current by scripts/seal-csp.mjs), no network calls, no forms, no plugins. -->
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'sha256-EFfIsHVNtAe/PjYdxksLGO7xMXE6CaQqHhn5b+mqc8g='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
+      content="default-src 'none'; script-src 'sha256-h5f9gwhdfJwwh5PZxb8G5c6HnBm53RYWimoMnWQwEIA='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { --bg:#0b0b0d; --panel:#16161a; --line:#2a2a31; --text:#e8e8ec; --dim:#8b8b96; --accent:#f0a020; --fav:#ff5c8a; }
@@ -454,7 +454,7 @@
 <script>
 // This page's version (x.y.z), and the app level (main.js/preload.js) it needs. Raise UI_VERSION
 // for every published update; raise NEEDS_BRIDGE only when the page needs something new from the app.
-const UI_VERSION = "1.6.0";
+const UI_VERSION = "1.6.2";
 const NEEDS_BRIDGE = 10;
 
 // Problems are written to the log in Settings (kept by the app, so it survives a restart).
@@ -1974,16 +1974,34 @@ renderHidden();
 
 /* ================= Pause while minimized ================= */
 
-window.cg.onMinimized(min => {
+function setPaused(min) {
   if (min && pauseMin) {
     minPaused = true;
     stopPreview();
     grid.querySelectorAll(".player").forEach(p => { p.src = "about:blank"; });
+    log("streams paused (window minimized)");
   } else if (!min && minPaused) {
     minPaused = false;
     grid.querySelectorAll(".tile:not(.parked)").forEach(loadTile);
+    log("streams resumed");
+  }
+}
+window.cg.onMinimized(setPaused);
+// Backstop: if the "restored" signal is ever missed, the window being visible or focused again resumes them.
+// After more than a minute out of sight (screen saver, lock, covered), streams can come back paused
+// or black, so they start fresh.
+let awaySince = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { awaySince = Date.now(); return; }
+  const away = awaySince ? Date.now() - awaySince : 0;
+  awaySince = 0;
+  if (minPaused) setPaused(false);
+  else if (away > 60000) {
+    log(`window visible again after ${Math.round(away / 60000)} min; reloading streams`);
+    grid.querySelectorAll(".tile:not(.parked)").forEach(loadTile);
   }
 });
+addEventListener("focus", () => setPaused(false));
 $("pauseMinChk").checked = pauseMin;
 $("pauseMinChk").onchange = e => { pauseMin = e.target.checked; store.set("cg_pausemin", pauseMin); };
 
