@@ -5,7 +5,7 @@
 <title>Cam Grid</title>
 <!-- Backstop: only this page's own script (checksum kept current by scripts/seal-csp.mjs), no network calls, no forms, no plugins. -->
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'sha256-lYmXA8jQsfda5S8y96U+t6I87bor/5c2/YwJ8c58UjQ='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
+      content="default-src 'none'; script-src 'sha256-EFfIsHVNtAe/PjYdxksLGO7xMXE6CaQqHhn5b+mqc8g='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { --bg:#0b0b0d; --panel:#16161a; --line:#2a2a31; --text:#e8e8ec; --dim:#8b8b96; --accent:#f0a020; --fav:#ff5c8a; }
@@ -39,7 +39,7 @@
   .full { width:100%; }
   label.row { justify-content:space-between; }
   .hint { font-size:12px; color:var(--dim); margin:4px 0 0; }
-  #changelog { white-space:pre-wrap; font:12px/1.4 inherit; color:var(--dim); max-height:220px; overflow:auto; margin:4px 0 0; }
+  #changelog, #logBox { white-space:pre-wrap; font:12px/1.4 inherit; color:var(--dim); max-height:220px; overflow:auto; margin:4px 0 0; }
 
   #favList { display:flex; flex-direction:column; gap:3px; max-height:40vh; overflow-y:auto; }
   .fav-item { display:flex; align-items:center; gap:6px; padding:4px 6px; border:1px solid var(--line);
@@ -348,6 +348,12 @@
     <p class="hint">Use 🔇 / 🔊 on each tile to turn its sound on or off.</p>
   </section>
   <section>
+    <h2>Log</h2>
+    <pre id="logBox"></pre>
+    <div class="row split"><button id="logCopy">Copy</button><button id="logClear">Clear</button></div>
+    <p class="hint">What the app has been doing and any errors, kept between restarts. If something goes wrong, copy this and send it to me.</p>
+  </section>
+  <section>
     <h2>Hotkeys</h2>
     <div id="keyList"></div>
     <p class="hint" id="keyHint"></p>
@@ -448,8 +454,13 @@
 <script>
 // This page's version (x.y.z), and the app level (main.js/preload.js) it needs. Raise UI_VERSION
 // for every published update; raise NEEDS_BRIDGE only when the page needs something new from the app.
-const UI_VERSION = "1.5.0";
-const NEEDS_BRIDGE = 9;
+const UI_VERSION = "1.6.0";
+const NEEDS_BRIDGE = 10;
+
+// Problems are written to the log in Settings (kept by the app, so it survives a restart).
+const log = m => window.cg.log(m);
+addEventListener("error", e => log(`error: ${e.message} (${String(e.filename).split("/").pop()}:${e.lineno})`));
+addEventListener("unhandledrejection", e => log("error: " + (e.reason?.message || e.reason)));
 
 // Address each tile loads; {room} is the room name, {player} picks video-only or the full player.
 const EMBED_URL = "https://chaturbate.com/embed/{room}/?tour=dTm0{player}&mobileRedirect=never";
@@ -1125,12 +1136,15 @@ async function poll() {
       });
     }
     checkGoLive(map);
+    if (liveErr) log("live check is working again");
     liveMap = map; liveAt = Date.now(); liveErr = null;
     liveTotal = list.total ?? null;          // how many rooms Chaturbate says are online
     applyLive();
   } catch (e) {
+    const before = liveErr;
     liveErr = e?.http ? e.message
       : "Couldn't reach Chaturbate. Check your internet connection.";
+    if (liveErr !== before) log("live check: " + liveErr);
   } finally {
     polling = false;
     updateLiveStatus();
@@ -1648,6 +1662,17 @@ document.addEventListener("keydown", e => {
 window.cg.onKey(k => { if (!recording) onKey(k); });      // keys pressed while a stream has focus
 renderKeys();
 
+/* ================= Log ================= */
+
+const logBox = $("logBox");
+const showLog = text => { logBox.textContent = text; logBox.scrollTop = logBox.scrollHeight; };
+window.cg.logRead().then(showLog);
+window.cg.onLog(line => showLog([...logBox.textContent.split("\n"), line].filter(Boolean).slice(-300).join("\n")));
+$("logClear").onclick = () => window.cg.logClear().then(() => showLog(""));
+$("logCopy").onclick = e => navigator.clipboard.writeText(logBox.textContent).then(() => {
+  e.target.textContent = "Copied"; setTimeout(() => { e.target.textContent = "Copy"; }, 1500);
+});
+
 /* ================= Backup: export / import ================= */
 
 $("exportBtn").onclick = () => {
@@ -1979,7 +2004,7 @@ async function checkFrozen() {
     const t = st ? st.t : -1;                                                      // no video at all counts as stuck
     tile._stuck = t === tile._lastT ? (tile._stuck || 0) + 1 : 0;
     tile._lastT = t;
-    if (tile._stuck >= 2) { console.info("[freeze] reloading", tile.dataset.room); loadTile(tile); }
+    if (tile._stuck >= 2) { log("reloaded frozen stream " + tile.dataset.room); loadTile(tile); }
   }
 }
 setInterval(checkFrozen, FREEZE_EVERY);
