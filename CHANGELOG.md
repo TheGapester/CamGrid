@@ -1,5 +1,11 @@
 # Cam Grid changelog
 
+## 1.6.2
+- Fix: streams could come back black or paused after the window was out of sight for a while (screen saver, lock). After more than a minute away, they now reload when the window is visible again.
+
+## 1.6.1
+- Fix: streams could stay black after the window was minimized, because the "window restored" signal was sometimes missed. They now start again whenever the window is visible or focused, and the log shows when they pause and resume.
+
 ## 1.6.0
 - A log box in Settings shows what the app is doing and any errors (crashed or frozen streams, failed loads, live-check problems), kept between restarts, with Copy and Clear.
 
