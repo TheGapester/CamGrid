@@ -5,7 +5,7 @@
 <title>Cam Grid</title>
 <!-- Backstop: only this page's own script (checksum kept current by scripts/seal-csp.mjs), no network calls, no forms, no plugins. -->
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'sha256-h5f9gwhdfJwwh5PZxb8G5c6HnBm53RYWimoMnWQwEIA='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
+      content="default-src 'none'; script-src 'sha256-bPzn0xxjAbiqYlUhheH/arZr/TAf+xAFfornesBsoPU='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { --bg:#0b0b0d; --panel:#16161a; --line:#2a2a31; --text:#e8e8ec; --dim:#8b8b96; --accent:#f0a020; --fav:#ff5c8a; }
@@ -259,6 +259,9 @@
         <option value="mosaic">Mosaic</option>
       </select>
     </div>
+    <label class="row"><span class="dim" title="Fills the grid with live favorites (then the most watched live rooms) up to this many windows, or closes the newest unpinned ones.">Windows</span>
+      <select id="count"><option value="">–</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option><option>13</option><option>14</option><option>15</option><option>16</option></select>
+    </label>
     <label class="row" id="posWrap"><span class="dim">Small tiles</span>
       <select id="spotPos">
         <option value="auto">Auto</option>
@@ -454,7 +457,7 @@
 <script>
 // This page's version (x.y.z), and the app level (main.js/preload.js) it needs. Raise UI_VERSION
 // for every published update; raise NEEDS_BRIDGE only when the page needs something new from the app.
-const UI_VERSION = "1.6.2";
+const UI_VERSION = "1.7.0";
 const NEEDS_BRIDGE = 10;
 
 // Problems are written to the log in Settings (kept by the app, so it survives a restart).
@@ -670,6 +673,7 @@ function mosaicSlots(area, n, fill, gap) {
 
 function layout() {
   const n = rooms.length;
+  $("count").value = n >= 1 && n <= 16 ? n : "";
   grid.style.display = n ? "block" : "none";
   empty.style.display = n ? "none" : "flex";
   document.body.classList.toggle("spotlight", bigMode());
@@ -916,8 +920,30 @@ function addRooms(names) {
   }
 }
 
-function removeRoom(slot) {
-  rememberClose(slot);
+// Sets how many windows there are: closes the newest unpinned ones, or fills up with live rooms.
+function setCount(n) {
+  if (n === rooms.length) return;
+  if (n < rooms.length) {
+    const drop = rooms.filter(r => !pins.has(r)).slice(-(rooms.length - n));
+    if (!drop.length) return;
+    rememberClose(drop.length > 1 ? drop.length + " tiles" : drop[0]);
+    drop.forEach(r => removeRoom(r, false));
+    return;
+  }
+  if (!liveMap) { $("count").value = rooms.length; return notice("Can't fill the grid", "Turn on the live check in Settings first.", "OK", () => {}); }
+  const taken = new Set([...rooms, ...Object.values(covers)]);
+  const views = r => liveMap.get(r)?.users || 0;
+  const ok = r => statusOf(r) === "public" && !taken.has(r) && !skipped.has(r) && !noEmbed.has(r) && !hiddenRooms.has(r);
+  const picks = [
+    ...favs.filter(ok).sort((a, b) => preferred.has(b) - preferred.has(a) || views(b) - views(a)),   // favorites first
+    ...[...liveMap.keys()].filter(r => ok(r) && !favs.includes(r)).sort((a, b) => views(b) - views(a))
+  ].slice(0, n - rooms.length);
+  if (picks.length < n - rooms.length) notice("Not enough live rooms", `Only ${picks.length} more were available.`, "OK", () => {});
+  addRooms(picks);
+}
+
+function removeRoom(slot, remember = true) {
+  if (remember) rememberClose(slot);
   held.delete(slot);
   dropStandin(slot, false);
   rooms = rooms.filter(r => r !== slot);
@@ -2225,6 +2251,7 @@ $("layoutSel").onchange = e => {
   if (mode === "grid" && movesSpot()) stopRotation();
   layout();
 };
+$("count").onchange = e => { if (e.target.value) setCount(+e.target.value); };
 $("spotPos").value = spotPos;
 $("spotPos").onchange = e => { spotPos = e.target.value; store.set("cg_spotpos", spotPos); layout(); };
 $("cols").value = cols;
