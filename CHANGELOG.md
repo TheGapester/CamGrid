@@ -1,5 +1,8 @@
 # Cam Grid changelog
 
+## 1.7.0
+- A "Windows" dropdown (1 to 16) under Layout sets how many tiles the grid has. Going up fills it with live favorites, then the most watched live rooms. Going down closes the newest unpinned tiles, and Undo close brings them back.
+
 ## 1.6.2
 - Fix: streams could come back black or paused after the window was out of sight for a while (screen saver, lock). After more than a minute away, they now reload when the window is visible again.
 
