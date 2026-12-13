@@ -1,5 +1,8 @@
 # Cam Grid changelog
 
+## 1.9.0
+- The favorites list in each window outlines the favorites showing in either window's grid, including stand-ins.
+
 ## 1.8.0
 - A second window: the ⧉ button in the side panel opens a second grid with its own rooms, layout and pins. Favorites, hidden rooms and settings are shared, and the app reopens the second window next time. Stand-ins, rotation and filling skip rooms the other window shows, and go-live alerts come only from the main window.
 - The "Windows" dropdown is now called "Tiles", so it isn't confused with the second window.
