@@ -5,7 +5,7 @@
 <title>Cam Grid</title>
 <!-- Backstop: only this page's own script (checksum kept current by scripts/seal-csp.mjs), no network calls, no forms, no plugins. -->
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'sha256-Ff/WxEndgd+xBh6oc3tOUTdt1Orn3bsQCLReatrb/QM='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
+      content="default-src 'none'; script-src 'sha256-qrdQzAIIpNv7gP6xEtzJ9SS7ee+yhaxWrAHaxdhswwc='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { --bg:#0b0b0d; --panel:#16161a; --line:#2a2a31; --text:#e8e8ec; --dim:#8b8b96; --accent:#f0a020; --fav:#ff5c8a; }
@@ -134,7 +134,9 @@
     background:#111; font-size:12px; border-bottom:1px solid var(--line); z-index:2;
     cursor:grab; user-select:none; touch-action:none; }
   .tile.dragging .bar { cursor:grabbing; }
-  .bar .name { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .bar .name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .bar .standin { flex:1; overflow:hidden; text-overflow:ellipsis; }
+  .tile.standin-tile .bar .nxt { display:none; }
   .bar button { padding:0 6px; font-size:12px; line-height:18px; }
   .bar .fav.is { color:var(--fav); border-color:var(--fav); }
   .bar .pin.is { border-color:var(--accent); }
@@ -231,7 +233,6 @@
   <div class="side-head">
     <h1>Cam Grid <span id="verLabel" class="ver"></span></h1>
     <div class="row" style="margin:0">
-      <button id="newWin" title="Open a second window with its own grid">⧉</button>
       <button id="settingsBtn" title="Settings">⚙</button>
       <button id="closeSide" title="Hide this panel">«</button>
     </div>
@@ -260,7 +261,7 @@
         <option value="mosaic">Mosaic</option>
       </select>
     </div>
-    <label class="row"><span class="dim" title="Fills the grid with live favorites (then the most watched live rooms) up to this many tiles, or closes the newest unpinned ones.">Tiles</span>
+    <label class="row"><span class="dim" title="Fills the grid with live favorites (then the most watched live rooms) up to this many windows, or closes the newest unpinned ones.">Windows</span>
       <select id="count"><option value="">–</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option><option>13</option><option>14</option><option>15</option><option>16</option><option>17</option></select>
     </label>
     <label class="row" id="posWrap"><span class="dim">Small tiles</span>
@@ -389,7 +390,7 @@
       <button id="updApply" class="primary" hidden>Install update</button>
     </div>
     <p class="hint" id="updStatus"></p>
-    <details id="logBox"><summary class="hint">What's new</summary><pre id="changelog"></pre></details>
+    <details id="newsBox"><summary class="hint">What's new</summary><pre id="changelog"></pre></details>
   </section>
   <section>
     <h2>Background</h2>
@@ -458,8 +459,8 @@
 <script>
 // This page's version (x.y.z), and the app level (main.js/preload.js) it needs. Raise UI_VERSION
 // for every published update; raise NEEDS_BRIDGE only when the page needs something new from the app.
-const UI_VERSION = "1.9.0";
-const NEEDS_BRIDGE = 11;
+const UI_VERSION = "1.12.0";
+const NEEDS_BRIDGE = 10;
 
 // Problems are written to the log in Settings (kept by the app, so it survives a restart).
 const log = m => window.cg.log(m);
@@ -473,20 +474,10 @@ const DIRECT_API = "https://chaturbate.com/api/public/affiliates/onlinerooms/";
 document.getElementById("verLabel").textContent = "v" + UI_VERSION;
 const ASPECT = 16 / 9, GAP = 4, PAD = 4, BAR = 24, BORDER = 2, STRIP_DEFAULT = 0.24;
 
-// The main window ("") and the second one ("2") each have their own rooms and layout; everything else is shared.
-const WIN = new URLSearchParams(location.search).get("w") || "";
-if (WIN) document.title = "Cam Grid 2";
-const OWN = new Set(["cg_rooms", "cg_cols", "cg_mode", "cg_spot", "cg_spot2", "cg_spotpos", "cg_rot", "cg_rotsec",
-  "cg_collapsed", "cg_strip", "cg_fit", "cg_hist", "cg_histopen", "cg_pins", "cg_browse", "cg_shown"]);
-const keyOf = k => OWN.has(k) ? k + WIN : k;
 const store = {
-  get(k, d) { try { const v = localStorage.getItem(keyOf(k)); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(keyOf(k), JSON.stringify(v)); return true; } catch { return false; } }
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }
 };
-// Rooms the other window is showing (each window publishes them as cg_shown). Automatic picks
-// (stand-ins, rotation, filling) leave them alone, and the favorites list outlines them.
-const OTHER_SHOWN = "cg_shown" + (WIN ? "" : "2");
-const otherRooms = () => { try { return new Set(JSON.parse(localStorage.getItem(OTHER_SHOWN) || "[]")); } catch { return new Set(); } };
 
 let rooms     = store.get("cg_rooms", []);     // your slots, in order
 let cols      = store.get("cg_cols", "auto");
@@ -508,7 +499,10 @@ let standinLog   = store.get("cg_hist", []);       // [{slot, name, start, end}]
 let favLiveOnly = store.get("cg_favlive", false);
 let volumes     = store.get("cg_vol", {});                     // volume per room, 0-100 (default 100)
 const volOf = room => volumes[room] ?? 100;
-try { ["cg_sets", "cg_reload", "cg_updurl"].forEach(k => localStorage.removeItem(k)); } catch {}   // removed features
+try {   // removed features
+  ["cg_sets", "cg_reload", "cg_updurl", ...["rooms", "cols", "mode", "spot", "spot2", "spotpos", "rot", "rotsec", "collapsed", "strip", "fit", "hist", "histopen", "pins", "browse", "shown"].map(k => `cg_${k}2`)]
+    .forEach(k => localStorage.removeItem(k));
+} catch {}
 let soloSound   = store.get("cg_solo", true);                    // only one tile with sound at a time
 let noEmbed     = new Set(store.get("cg_noembed", []));         // rooms whose performer turned embedding off
 let preferred   = new Set(store.get("cg_pref", []));            // favorites picked first as stand-ins
@@ -806,6 +800,7 @@ function makeTile(name, slot = name, isStandin = false, load = true) {
     <div class="bar" title="Drag to reorder">
       <span class="dot"></span>
       <span class="name"></span>
+      <button class="nxt" title="Switch to the next live favorite">⏭</button>
       <span class="standin"></span>
       <button class="keep">📌</button>
       <span class="viewers"></span>
@@ -849,6 +844,7 @@ function makeTile(name, slot = name, isStandin = false, load = true) {
   tile.querySelector(".fit").onclick = () => toggleFit(tile);
   tile.querySelector(".fs").onclick = () => toggleFs(tile);
   tile.querySelector(".keep").onclick = () => keepStandin(tile.dataset.slot);
+  tile.querySelector(".nxt").onclick = () => nextFav(tile.dataset.slot);
   tile.querySelector(".pin").classList.toggle("is", pins.has(slot));
   tile.querySelector(".pin").onclick = () => {
     const s = tile.dataset.slot;
@@ -942,7 +938,7 @@ function setCount(n) {
     return;
   }
   if (!liveMap) { $("count").value = rooms.length; return notice("Can't fill the grid", "Turn on the live check in Settings first.", "OK", () => {}); }
-  const taken = new Set([...rooms, ...Object.values(covers), ...otherRooms()]);
+  const taken = new Set([...rooms, ...Object.values(covers)]);
   const views = r => liveMap.get(r)?.users || 0;
   const ok = r => statusOf(r) === "public" && !taken.has(r) && !skipped.has(r) && !noEmbed.has(r) && !hiddenRooms.has(r);
   const picks = [
@@ -1040,9 +1036,26 @@ function soundTo(slot) {
 // Pinned tiles are left as they are: the spotlight and the sound neither leave them nor move onto them.
 const nextFree = r => { for (let i = 1; i < rooms.length; i++) { const n = rooms[(rooms.indexOf(r) + i) % rooms.length]; if (!pins.has(n)) return n; } return r; };
 
+// Duo spotlight: both big tiles move on, only ever to tiles that aren't big (a big tile never swaps
+// with the other one). A pinned big tile stays. With too few other tiles, some big tiles stay put.
+function rotateDuo() {
+  const cur = [spotRoom, spotRoom2], movable = cur.map(r => !pins.has(r));
+  const i = rooms.indexOf(movable[0] ? spotRoom : spotRoom2);
+  const after = rooms.map((_, k) => rooms[(i + 1 + k) % rooms.length]);
+  const pool = after.filter(r => !cur.includes(r) && !pins.has(r));
+  [spotRoom, spotRoom2] = cur.map((r, j) => movable[j] ? pool.shift() ?? r : r);
+  store.set("cg_spot", spotRoom); store.set("cg_spot2", spotRoom2);
+  if (rotMode === "both") soundTo(spotRoom);
+  layout();
+}
+
 function rotateStep() {
   if (rooms.length < 2) return;
-  if (movesSpot()) { ensureSpot(); if (!pins.has(spotRoom)) spotlight(nextFree(spotRoom), false); }   // "both": sound follows
+  if (movesSpot()) {
+    ensureSpot();
+    if (mode === "duo") rotateDuo();
+    else if (!pins.has(spotRoom)) spotlight(nextFree(spotRoom), false);   // "both": sound follows
+  }
   else if (movesSound()) {
     const cur = soundSlot();
     if (cur && pins.has(cur)) return;
@@ -1190,7 +1203,7 @@ async function poll() {
 
 // Pick a live favorite that isn't already on screen: a preferred one if any, else the most watched.
 function pickStandin() {
-  const onScreen = new Set([...rooms, ...Object.values(covers), ...otherRooms()]);
+  const onScreen = new Set([...rooms, ...Object.values(covers)]);
   return favs
     .filter(n => statusOf(n) === "public" && !onScreen.has(n) && !skipped.has(n) && !noEmbed.has(n) && !hiddenRooms.has(n))
     .sort((a, b) => preferred.has(b) - preferred.has(a)                    // preferred favorites first
@@ -1321,19 +1334,31 @@ const turn = {};          // room -> when it last came on or went off the screen
 let favRotTimer = null;
 function rotateFavs() {
   if (!liveMap || minPaused) return;
-  const onScreen = new Set([...rooms, ...Object.values(covers), ...otherRooms()]);
+  const onScreen = new Set([...rooms, ...Object.values(covers)]);
   const oldest = (a, b) => (turn[a] || 0) - (turn[b] || 0);
   const next = favs.filter(n => statusOf(n) === "public" && !onScreen.has(n) && !skipped.has(n) && !noEmbed.has(n) && !hiddenRooms.has(n)).sort(oldest)[0];
   const out = rooms.filter(r => favs.includes(r) && !covers[r] && !held.has(r) && !pins.has(r) && statusOf(r) === "public").sort(oldest)[0];
-  const vis = out && slotTile(out);
-  if (!next || !vis) return;
+  if (next && out) swapIn(out, next);
+}
+
+// Puts a live favorite into a tile's place; the tile keeps its position, sound setting and fullscreen.
+function swapIn(out, next) {
   rooms[rooms.indexOf(out)] = next;
-  retarget(vis, next, next, false);
+  retarget(slotTile(out), next, next, false);
   turn[out] = turn[next] = Date.now();
   delete lastShow[out]; lastShow[next] = "public";
+  held.delete(out);
+  if (pins.delete(out)) pins.add(next);
   if (spotRoom === out) { spotRoom = next; store.set("cg_spot", spotRoom); }
   if (spotRoom2 === out) { spotRoom2 = next; store.set("cg_spot2", spotRoom2); }
   saveRooms(); paintTiles(); renderFavs(); layout();
+}
+
+// ⏭ on a tile: the next live favorite in the list that isn't on screen takes its place.
+function nextFav(slot) {
+  const onScreen = new Set([...rooms, ...Object.values(covers)]), i = favs.indexOf(slot) + 1;
+  const next = [...favs.slice(i), ...favs.slice(0, i)].find(n => statusOf(n) === "public" && !onScreen.has(n) && !skipped.has(n) && !noEmbed.has(n) && !hiddenRooms.has(n));
+  if (next && slotTile(slot)) swapIn(slot, next);
 }
 function restartFavRot() {
   clearInterval(favRotTimer); favRotTimer = null;
@@ -1381,7 +1406,7 @@ function restartPoll() {
 // after opening the page only records who's on, so you don't get a burst of alerts.
 const OFF_STATES = new Set(["offline", "hidden"]);
 function checkGoLive(newMap) {
-  if (!liveMap || !alertCfg.on || WIN) return;          // only the main window sends alerts
+  if (!liveMap || !alertCfg.on) return;
   for (const n of favs) {
     if (!alertFor.has(n)) continue;
     const before = liveMap.get(n)?.show ?? "offline";
@@ -1635,10 +1660,10 @@ async function showChangelog() {
   const r = await window.cg.changelog();
   $("changelog").textContent = r.error ? `Couldn't load it: ${r.error}.` : r.text.replace(/^# .*\n+/, "") || "Nothing published yet.";
 }
-$("logBox").ontoggle = () => { if ($("logBox").open) showChangelog(); };
-$("updCheck").onclick = () => { checkUpdate(); if ($("logBox").open) showChangelog(); };
+$("newsBox").ontoggle = () => { if ($("newsBox").open) showChangelog(); };
+$("updCheck").onclick = () => { checkUpdate(); if ($("newsBox").open) showChangelog(); };
 $("updApply").onclick = () => { $("updApply").hidden = true; updAction(); };
-checkUpdate(!WIN);
+checkUpdate(true);
 
 /* ================= Hotkeys ================= */
 
@@ -1698,30 +1723,6 @@ document.addEventListener("keydown", e => {
 }, true);
 window.cg.onKey(k => { if (!recording) onKey(k); });      // keys pressed while a stream has focus
 renderKeys();
-
-/* ================= Second window ================= */
-
-if (WIN) $("newWin").remove(); else $("newWin").onclick = () => window.cg.openWindow();
-
-// Favorites and settings are shared: when the other window changes one, this one follows.
-const SHARED = {
-  cg_favs: v => { favs = v; },
-  cg_pref: v => { preferred = new Set(v); },
-  cg_hidden: v => { hiddenRooms = new Set(v); },
-  cg_alertfor: v => { alertFor = new Set(v); },
-  cg_noembed: v => { noEmbed = new Set(v); },
-  cg_vol: v => { volumes = v; },
-  cg_live2: v => Object.assign(cfg, v),
-  cg_alerts2: v => Object.assign(alertCfg, v),
-  cg_bg: v => Object.assign(bg, v),
-  cg_bgimg: v => { bgImg = v; }
-};
-addEventListener("storage", e => {
-  if (e.key === OTHER_SHOWN) return renderFavs();               // the other window's tiles changed
-  if (!SHARED[e.key] || e.newValue == null) return;
-  try { SHARED[e.key](JSON.parse(e.newValue)); } catch { return; }
-  renderFavs(); renderHidden(); paintTiles(); applyBg();
-});
 
 /* ================= Log ================= */
 
@@ -1860,7 +1861,6 @@ function toggleFav(room) {
 function renderFavs() {
   const box = $("favList");
   hidePreview();
-  store.set("cg_shown", [...rooms.filter(r => !covers[r]), ...Object.values(covers)]);   // tells the other window
   $("favCount").textContent = !favs.length ? "" : `${favs.length} favorite${favs.length > 1 ? "s" : ""}` +
     (liveMap ? ` · ${favs.filter(n => statusOf(n) !== "offline").length} online` : "");
   box.innerHTML = "";
@@ -1874,12 +1874,12 @@ function renderFavs() {
   if (!list.length) {
     box.innerHTML = '<span class="dim" style="font-size:12px">No favorites are live right now.</span>';
   }
-  const standins = new Set(Object.values(covers)), elsewhere = otherRooms();
+  const standins = new Set(Object.values(covers));
   for (const n of list) {
     const inGrid = rooms.includes(n), isStandin = standins.has(n);
     const s = statusOf(n), u = liveMap?.get(n)?.users;
     const item = document.createElement("div");
-    item.className = "fav-item" + (inGrid || isStandin || elsewhere.has(n) ? " ingrid" : "");
+    item.className = "fav-item" + (inGrid || isStandin ? " ingrid" : "");
     item.innerHTML = `<span class="dot"></span><span class="n"></span><span class="meta"></span>
       <button class="pref"></button>
       <button class="bell"></button>
