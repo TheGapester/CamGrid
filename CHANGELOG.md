@@ -1,7 +1,14 @@
 # Cam Grid changelog
 
+## 1.8.0
+- A second window: the ⧉ button in the side panel opens a second grid with its own rooms, layout and pins. Favorites, hidden rooms and settings are shared, and the app reopens the second window next time. Stand-ins, rotation and filling skip rooms the other window shows, and go-live alerts come only from the main window.
+- The "Windows" dropdown is now called "Tiles", so it isn't confused with the second window.
+
+## 1.7.1
+- The "Windows" dropdown now goes up to 17.
+
 ## 1.7.0
-- A "Windows" dropdown (1 to 16) under Layout sets how many tiles the grid has. Going up fills it with live favorites, then the most watched live rooms. Going down closes the newest unpinned tiles, and Undo close brings them back.
+- A "Windows" dropdown (1 to 16, later 17) under Layout sets how many tiles the grid has. Going up fills it with live favorites, then the most watched live rooms. Going down closes the newest unpinned tiles, and Undo close brings them back.
 
 ## 1.6.2
 - Fix: streams could come back black or paused after the window was out of sight for a while (screen saver, lock). After more than a minute away, they now reload when the window is visible again.
