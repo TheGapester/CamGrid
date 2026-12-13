@@ -1,5 +1,17 @@
 # Cam Grid changelog
 
+## 1.12.0
+- New ⏭ button next to each streamer's name: switches that tile to the next live favorite that isn't on screen. A pinned tile keeps its pin.
+
+## 1.11.0
+- Rotating the spotlight in the Duo spotlight layout now moves both big tiles to the next two tiles each time, instead of the second one only following the first. A big tile never rotates into the other big tile's place, and a pinned one stays where it is.
+
+## 1.10.1
+- Fix: "What's new" in Settings never loaded, because it shared an id with the Log box. The publish scripts now stop if the page ever has two elements with the same id.
+
+## 1.10.0
+- Removed the second window (and the favorites outline across windows) added in 1.8.0 and 1.9.0. A second window can't make streams run smoother, because every stream still costs the same bandwidth and processing. The Tiles dropdown is called "Windows" again.
+
 ## 1.9.0
 - The favorites list in each window outlines the favorites showing in either window's grid, including stand-ins.
 
