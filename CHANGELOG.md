@@ -1,5 +1,8 @@
 # Cam Grid changelog
 
+## 1.13.0
+- A room that goes offline or hides its cam is now only replaced once it has stayed that way for at least 2 minutes (as seen by the live checks). If it comes back sooner, it stays.
+
 ## 1.12.0
 - New ⏭ button next to each streamer's name: switches that tile to the next live favorite that isn't on screen. A pinned tile keeps its pin.
 
