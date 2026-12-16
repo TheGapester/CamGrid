@@ -5,7 +5,7 @@
 <title>Cam Grid</title>
 <!-- Backstop: only this page's own script (checksum kept current by scripts/seal-csp.mjs), no network calls, no forms, no plugins. -->
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'sha256-qrdQzAIIpNv7gP6xEtzJ9SS7ee+yhaxWrAHaxdhswwc='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
+      content="default-src 'none'; script-src 'sha256-IgzzX4V6drqh/tcFB7MQvuYT8XDD9NOU13AojZX+voY='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { --bg:#0b0b0d; --panel:#16161a; --line:#2a2a31; --text:#e8e8ec; --dim:#8b8b96; --accent:#f0a020; --fav:#ff5c8a; }
@@ -459,7 +459,7 @@
 <script>
 // This page's version (x.y.z), and the app level (main.js/preload.js) it needs. Raise UI_VERSION
 // for every published update; raise NEEDS_BRIDGE only when the page needs something new from the app.
-const UI_VERSION = "1.12.0";
+const UI_VERSION = "1.13.0";
 const NEEDS_BRIDGE = 10;
 
 // Problems are written to the log in Settings (kept by the app, so it survives a restart).
@@ -1265,6 +1265,7 @@ function applyLive() {
   for (const slot of [...rooms]) {
     const s = statusOf(slot), before = lastShow[slot];
     lastShow[slot] = s;
+    if (!GONE.has(s)) delete goneSince[slot];
 
     if (held.has(slot)) {                     // added by hand while not live: wait for them
       if (s !== "public") continue;
@@ -1281,7 +1282,9 @@ function applyLive() {
       if (covers[slot]) uncoverSlot(slot);
       else if (before && before !== "public") reloadSlot(slot);
     } else if (GONE.has(s)) {
-      // Offline or cam hidden: the room leaves the grid and a live favorite takes the spot.
+      // Offline or cam hidden: after GRACE the room leaves the grid and a live favorite takes the spot.
+      const since = goneSince[slot] ??= Date.now();
+      if (Date.now() - since < GRACE) continue;
       replaceSlot(slot);
       changed = true;
     } else {
@@ -1294,6 +1297,7 @@ function applyLive() {
       if (!covers[slot] && slotTile(slot) && playerOf(slotTile(slot)).getAttribute("src") === "about:blank") loadTile(slotTile(slot));
     }
   }
+  for (const r in goneSince) if (!rooms.includes(r)) delete goneSince[r];
   if (changed) { saveRooms(); restartRotate(); }
   paintTiles();
   renderFavs();
@@ -1301,6 +1305,8 @@ function applyLive() {
 }
 
 const GONE = new Set(["offline", "hidden"]);   // statuses that close the tile for good
+const GRACE = 120000;     // ...but only after being gone this long (ms), so a short drop-out doesn't close it
+const goneSince = {};     // room -> when a check first saw it offline / hidden
 
 // Removes a room that went offline / hid its cam and puts a live favorite in the same spot.
 // If a stand-in was already filling in there, it simply stays as the room's replacement.
