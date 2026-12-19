@@ -5,7 +5,7 @@
 <title>Cam Grid</title>
 <!-- Backstop: only this page's own script (checksum kept current by scripts/seal-csp.mjs), no network calls, no forms, no plugins. -->
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'sha256-sepDYE2QeKXums2zstunT/Nld+sHMXLhBcvvJc5BEXc='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
+      content="default-src 'none'; script-src 'sha256-JM1AX5dDa86Mrur8JkZQwpe2436Ldft05mDqK/ERw6w='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { --bg:#0b0b0d; --panel:#16161a; --line:#2a2a31; --text:#e8e8ec; --dim:#8b8b96; --accent:#f0a020; --fav:#ff5c8a; }
@@ -138,7 +138,7 @@
   .bar .standin { flex:1; overflow:hidden; text-overflow:ellipsis; }
   .tile.standin-tile .bar .nxt { display:none; }
   .bar button { padding:0 6px; font-size:12px; line-height:18px; }
-  .bar .fav.is { color:var(--fav); border-color:var(--fav); }
+  .bar .fav { color:var(--fav); }
   .bar .pin.is { border-color:var(--accent); }
   .bar .pin:not(.is) { filter:grayscale(1); opacity:.6; }
   .bar .fit { min-width:34px; }
@@ -459,7 +459,7 @@
 <script>
 // This page's version (x.y.z), and the app level (main.js/preload.js) it needs. Raise UI_VERSION
 // for every published update; raise NEEDS_BRIDGE only when the page needs something new from the app.
-const UI_VERSION = "1.14.0";
+const UI_VERSION = "1.15.0";
 const NEEDS_BRIDGE = 10;
 
 // Problems are written to the log in Settings (kept by the app, so it survives a restart).
@@ -808,7 +808,7 @@ function makeTile(name, slot = name, isStandin = false, load = true) {
       <button class="snd" title="Sound on/off">🔇</button>
       <input class="vol" type="range" min="0" max="100" step="5" title="Volume">
       <button class="pin" title="Pin: keep this tile out of the automatic rotations">📍</button>
-      <button class="fav" title="Favorite">♥</button>
+      <button class="fav" title="Add to favorites">♥</button>
       <button class="star" title="Put in spotlight">★</button>
       <button class="fit" title="Fit: show the whole picture · Fill: zoom to fill the tile">Fit</button>
       <button class="rel" title="Reload">↻</button>
@@ -1112,7 +1112,7 @@ function paintTile(tile) {
   dot.style.display = cfg.liveOn ? "" : "none";
   const u = liveMap?.get(name)?.users;
   tile.querySelector(".viewers").textContent = s === "public" && u != null ? "👁 " + u : "";
-  tile.querySelector(".fav").classList.toggle("is", favs.includes(name));
+  tile.querySelector(".fav").hidden = favs.includes(name);   // only rooms that aren't favorites yet get a ♥
   tile.querySelector(".pin").classList.toggle("is", pins.has(tile.dataset.slot));
   if (!tile.classList.contains("standin-tile")) {
     const si = tile.querySelector(".standin");

@@ -1,5 +1,8 @@
 # Cam Grid changelog
 
+## 1.15.0
+- The ♥ on a tile now only shows for rooms that aren't favorites yet (to add them). Favorite tiles no longer carry it, which frees room in the tile bar. To remove a favorite, use the favorites list.
+
 ## 1.14.0
 - A room that is listed as public but whose stream stays frozen (the loop fixed in 1.13.2) is now treated as a dud for 30 minutes: it isn't picked by the favorites rotation, stand-ins or the ⏭ button, and if it's a favorite on screen, a live favorite takes its place (when "Fill in with live favorites" is on). Reloading the tile yourself clears this.
 
