@@ -5,7 +5,7 @@
 <title>Cam Grid</title>
 <!-- Backstop: only this page's own script (checksum kept current by scripts/seal-csp.mjs), no network calls, no forms, no plugins. -->
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'sha256-JM1AX5dDa86Mrur8JkZQwpe2436Ldft05mDqK/ERw6w='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
+      content="default-src 'none'; script-src 'sha256-T8E55HmyMwZTHggzhQohMxswhbsbt2k54kEYqw9Qdsk='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { --bg:#0b0b0d; --panel:#16161a; --line:#2a2a31; --text:#e8e8ec; --dim:#8b8b96; --accent:#f0a020; --fav:#ff5c8a; }
@@ -459,7 +459,7 @@
 <script>
 // This page's version (x.y.z), and the app level (main.js/preload.js) it needs. Raise UI_VERSION
 // for every published update; raise NEEDS_BRIDGE only when the page needs something new from the app.
-const UI_VERSION = "1.15.0";
+const UI_VERSION = "1.16.0";
 const NEEDS_BRIDGE = 10;
 
 // Problems are written to the log in Settings (kept by the app, so it survives a restart).
@@ -809,7 +809,6 @@ function makeTile(name, slot = name, isStandin = false, load = true) {
       <input class="vol" type="range" min="0" max="100" step="5" title="Volume">
       <button class="pin" title="Pin: keep this tile out of the automatic rotations">📍</button>
       <button class="fav" title="Add to favorites">♥</button>
-      <button class="star" title="Put in spotlight">★</button>
       <button class="fit" title="Fit: show the whole picture · Fill: zoom to fill the tile">Fit</button>
       <button class="rel" title="Reload">↻</button>
       <button class="fs" title="Fullscreen this tile">⛶</button>
@@ -840,7 +839,6 @@ function makeTile(name, slot = name, isStandin = false, load = true) {
   });
   const isSI = () => tile.classList.contains("standin-tile");
   tile.querySelector(".fav").onclick = () => toggleFav(tile.dataset.room);
-  tile.querySelector(".star").onclick = () => spotlight(tile.dataset.slot, true);
   tile.querySelector(".rel").onclick = () => loadTile(tile);
   tile.querySelector(".fit").onclick = () => toggleFit(tile);
   tile.querySelector(".fs").onclick = () => toggleFs(tile);

@@ -1,5 +1,8 @@
 # Cam Grid changelog
 
+## 1.16.0
+- Removed the ★ "put in spotlight" button from the tiles. Clicking a tile already does that in the Spotlight and Duo layouts.
+
 ## 1.15.0
 - The ♥ on a tile now only shows for rooms that aren't favorites yet (to add them). Favorite tiles no longer carry it, which frees room in the tile bar. To remove a favorite, use the favorites list.
 
