@@ -1,5 +1,8 @@
 # Cam Grid changelog
 
+## 1.17.0
+- Spotlight and Duo: new "Tiles underneath" setting (under Small tiles). With the small tiles on the right or left, that many of them (the last ones) sit in a row under the spotlight and the side strip, and the rest stay at the side. Drag tiles between the two areas to choose which go where. The row has the same size share as the side strip.
+
 ## 1.16.0
 - Removed the ★ "put in spotlight" button from the tiles. Clicking a tile already does that in the Spotlight and Duo layouts.
 

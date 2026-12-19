@@ -5,7 +5,7 @@
 <title>Cam Grid</title>
 <!-- Backstop: only this page's own script (checksum kept current by scripts/seal-csp.mjs), no network calls, no forms, no plugins. -->
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'sha256-T8E55HmyMwZTHggzhQohMxswhbsbt2k54kEYqw9Qdsk='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
+      content="default-src 'none'; script-src 'sha256-dMXYT+jdRIF4s1oT6L02ybUMRL03kJC87CHj38Q0610='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { --bg:#0b0b0d; --panel:#16161a; --line:#2a2a31; --text:#e8e8ec; --dim:#8b8b96; --accent:#f0a020; --fav:#ff5c8a; }
@@ -273,6 +273,8 @@
         <option value="top">Top</option>
       </select>
     </label>
+    <label class="row" id="underWrap"><span class="dim" title="With the small tiles on the right or left: this many of them (the last ones) go in a row under the spotlight. Drag tiles to choose which.">Tiles underneath</span>
+      <input id="under" type="number" min="0" max="16"></label>
     <label class="row" id="colsWrap"><span class="dim">Columns</span>
       <select id="cols">
         <option value="auto">Auto</option>
@@ -459,7 +461,7 @@
 <script>
 // This page's version (x.y.z), and the app level (main.js/preload.js) it needs. Raise UI_VERSION
 // for every published update; raise NEEDS_BRIDGE only when the page needs something new from the app.
-const UI_VERSION = "1.16.0";
+const UI_VERSION = "1.17.0";
 const NEEDS_BRIDGE = 10;
 
 // Problems are written to the log in Settings (kept by the app, so it survives a restart).
@@ -486,6 +488,7 @@ if (!["grid", "spotlight", "duo", "mosaic"].includes(mode)) mode = "grid";
 let spotRoom  = store.get("cg_spot", null);    // slot in the spotlight (the featured tile in Mosaic)
 let spotRoom2 = store.get("cg_spot2", null);   // Duo spotlight: the second big tile
 let spotPos   = store.get("cg_spotpos", "auto"); // Spotlight/Duo: where the small tiles go
+let under     = store.get("cg_under", 0);       // Spotlight/Duo with the small tiles at the side: how many go in a row underneath
 let shield    = store.get("cg_shield", true);
 let rotMode   = store.get("cg_rot", "off");          // off | spot | sound | both
 if (!["off", "spot", "sound", "both"].includes(rotMode)) rotMode = "off";
@@ -684,7 +687,7 @@ function layout() {
   empty.style.display = n ? "none" : "flex";
   document.body.classList.toggle("spotlight", bigMode());
   $("colsWrap").style.display = mode === "grid" ? "" : "none";
-  $("posWrap").style.display = mode === "spotlight" || mode === "duo" ? "" : "none";
+  $("posWrap").style.display = $("underWrap").style.display = mode === "spotlight" || mode === "duo" ? "" : "none";
   if (!n) { hideDivider(); return; }
 
   const fsEl = document.fullscreenElement;
@@ -713,18 +716,23 @@ function layout() {
     const others = rooms.filter(r => !bigs.includes(r));
     const pos = spotPos !== "auto" ? spotPos : area.w / area.h >= 1.3 ? "right" : "bottom";
     const side = pos === "right" || pos === "left";
-    const sz = Math.round((side ? area.w : area.h) * stripFrac);
-    const rest = (side ? area.w : area.h) - sz - gap;
+    // Side strip: the last `k` small tiles go in a row under everything else (at least one stays at the side).
+    const k = side ? Math.min(under, others.length - 1) : 0;
+    const uh = Math.round(area.h * stripFrac);
+    const top = k ? { ...area, h: area.h - uh - gap } : area;
+    const sz = Math.round((side ? top.w : top.h) * stripFrac);
+    const rest = (side ? top.w : top.h) - sz - gap;
     const strip = side
-      ? { x: pos === "right" ? area.x + area.w - sz : area.x, y: area.y, w: sz, h: area.h }
-      : { x: area.x, y: pos === "bottom" ? area.y + area.h - sz : area.y, w: area.w, h: sz };
+      ? { x: pos === "right" ? top.x + top.w - sz : top.x, y: top.y, w: sz, h: top.h }
+      : { x: top.x, y: pos === "bottom" ? top.y + top.h - sz : top.y, w: top.w, h: sz };
     const big = side
-      ? { x: pos === "right" ? area.x : area.x + sz + gap, y: area.y, w: rest, h: area.h }
-      : { x: area.x, y: pos === "bottom" ? area.y : area.y + sz + gap, w: area.w, h: rest };
+      ? { x: pos === "right" ? top.x : top.x + sz + gap, y: top.y, w: rest, h: top.h }
+      : { x: top.x, y: pos === "bottom" ? top.y : top.y + sz + gap, w: top.w, h: rest };
     gridSlots(big, bigs.length, fs, gap).forEach((s, i) => place(shownTile(bigs[i]), s, fs));
-    gridSlots(strip, others.length, fs, gap).forEach((s, i) => place(shownTile(others[i]), s, fs));
+    gridSlots(strip, others.length - k, fs, gap).forEach((s, i) => place(shownTile(others[i]), s, fs));
+    if (k) gridSlots({ x: area.x, y: area.y + area.h - uh, w: area.w, h: uh }, k, fs, gap).forEach((s, i) => place(shownTile(others[others.length - k + i]), s, fs));
     const at = { right: strip.x - gap / 2, left: strip.x + sz + gap / 2, bottom: strip.y - gap / 2, top: strip.y + sz + gap / 2 }[pos];
-    placeDivider(pos, at, area);
+    placeDivider(pos, at, top);
   } else {
     hideDivider();
     const forced = mode === "grid" && cols !== "auto" ? parseInt(cols, 10) : 0;
@@ -2310,6 +2318,8 @@ $("layoutSel").onchange = e => {
   layout();
 };
 $("count").onchange = e => { if (e.target.value) setCount(+e.target.value); };
+$("under").value = under;
+$("under").onchange = e => { under = Math.max(0, Math.min(16, Math.floor(+e.target.value) || 0)); e.target.value = under; store.set("cg_under", under); layout(); };
 $("spotPos").value = spotPos;
 $("spotPos").onchange = e => { spotPos = e.target.value; store.set("cg_spotpos", spotPos); layout(); };
 $("cols").value = cols;
