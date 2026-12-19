@@ -1,5 +1,14 @@
 # Cam Grid changelog
 
+## 1.14.0
+- A room that is listed as public but whose stream stays frozen (the loop fixed in 1.13.2) is now treated as a dud for 30 minutes: it isn't picked by the favorites rotation, stand-ins or the ⏭ button, and if it's a favorite on screen, a live favorite takes its place (when "Fill in with live favorites" is on). Reloading the tile yourself clears this.
+
+## 1.13.2
+- Fixed a reload loop: a room that the live list shows as public but whose player says "offline" was reloaded every minute or so, forever. The frozen-stream check now reloads a tile up to 3 times in a row, logs that it gave up, and then leaves it alone until you reload it, it plays again, or the room's status changes.
+
+## 1.13.1
+- The 2-minute wait for an offline room now counts from when the room was first seen offline, even while "Fill in with live favorites" is off. Turning it on replaces rooms that have already been offline for 2 minutes right away, instead of starting the wait again.
+
 ## 1.13.0
 - A room that goes offline or hides its cam is now only replaced once it has stayed that way for at least 2 minutes (as seen by the live checks). If it comes back sooner, it stays.
 

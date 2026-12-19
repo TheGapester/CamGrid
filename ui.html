@@ -5,7 +5,7 @@
 <title>Cam Grid</title>
 <!-- Backstop: only this page's own script (checksum kept current by scripts/seal-csp.mjs), no network calls, no forms, no plugins. -->
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'sha256-IgzzX4V6drqh/tcFB7MQvuYT8XDD9NOU13AojZX+voY='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
+      content="default-src 'none'; script-src 'sha256-sepDYE2QeKXums2zstunT/Nld+sHMXLhBcvvJc5BEXc='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { --bg:#0b0b0d; --panel:#16161a; --line:#2a2a31; --text:#e8e8ec; --dim:#8b8b96; --accent:#f0a020; --fav:#ff5c8a; }
@@ -459,7 +459,7 @@
 <script>
 // This page's version (x.y.z), and the app level (main.js/preload.js) it needs. Raise UI_VERSION
 // for every published update; raise NEEDS_BRIDGE only when the page needs something new from the app.
-const UI_VERSION = "1.13.0";
+const UI_VERSION = "1.14.0";
 const NEEDS_BRIDGE = 10;
 
 // Problems are written to the log in Settings (kept by the app, so it survives a restart).
@@ -548,8 +548,9 @@ function urlFor(name, videoOnly = !fullPlayer) {
   return window.cg.playerUrl + "?src=" + encodeURIComponent(embed);
 }
 const playerOf = tile => tile.querySelector(".player");
-function loadTile(tile) {
+function loadTile(tile, auto = false) {
   if (!tile || minPaused) return;          // paused while minimized: every tile reloads on restore
+  if (!auto) { tile._frozen = 0; duds.delete(tile.dataset.room); }   // any reload that isn't the freeze check starts over
   tile.classList.remove("noembed");
   playerOf(tile).src = urlFor(tile.dataset.room);
 }
@@ -1202,10 +1203,15 @@ async function poll() {
 }
 
 // Pick a live favorite that isn't already on screen: a preferred one if any, else the most watched.
+// A room the live list calls public but whose player stayed frozen (see checkFrozen) isn't picked
+// to come on screen for a while.
+const duds = new Map(), DUD_MS = 30 * 60000;
+const canShow = (n, onScreen) => statusOf(n) === "public" && !onScreen.has(n) && !skipped.has(n) && !noEmbed.has(n) && !hiddenRooms.has(n) && !(duds.get(n) > Date.now());
+
 function pickStandin() {
   const onScreen = new Set([...rooms, ...Object.values(covers)]);
   return favs
-    .filter(n => statusOf(n) === "public" && !onScreen.has(n) && !skipped.has(n) && !noEmbed.has(n) && !hiddenRooms.has(n))
+    .filter(n => canShow(n, onScreen))
     .sort((a, b) => preferred.has(b) - preferred.has(a)                    // preferred favorites first
                  || (liveMap.get(b)?.users || 0) - (liveMap.get(a)?.users || 0))[0] || null;
 }
@@ -1265,7 +1271,7 @@ function applyLive() {
   for (const slot of [...rooms]) {
     const s = statusOf(slot), before = lastShow[slot];
     lastShow[slot] = s;
-    if (!GONE.has(s)) delete goneSince[slot];
+    if (GONE.has(s)) goneSince[slot] ??= Date.now(); else delete goneSince[slot];   // timed even while filling in is off
 
     if (held.has(slot)) {                     // added by hand while not live: wait for them
       if (s !== "public") continue;
@@ -1283,8 +1289,7 @@ function applyLive() {
       else if (before && before !== "public") reloadSlot(slot);
     } else if (GONE.has(s)) {
       // Offline or cam hidden: after GRACE the room leaves the grid and a live favorite takes the spot.
-      const since = goneSince[slot] ??= Date.now();
-      if (Date.now() - since < GRACE) continue;
+      if (Date.now() - goneSince[slot] < GRACE) continue;
       replaceSlot(slot);
       changed = true;
     } else {
@@ -1342,7 +1347,7 @@ function rotateFavs() {
   if (!liveMap || minPaused) return;
   const onScreen = new Set([...rooms, ...Object.values(covers)]);
   const oldest = (a, b) => (turn[a] || 0) - (turn[b] || 0);
-  const next = favs.filter(n => statusOf(n) === "public" && !onScreen.has(n) && !skipped.has(n) && !noEmbed.has(n) && !hiddenRooms.has(n)).sort(oldest)[0];
+  const next = favs.filter(n => canShow(n, onScreen)).sort(oldest)[0];
   const out = rooms.filter(r => favs.includes(r) && !covers[r] && !held.has(r) && !pins.has(r) && statusOf(r) === "public").sort(oldest)[0];
   if (next && out) swapIn(out, next);
 }
@@ -1363,7 +1368,7 @@ function swapIn(out, next) {
 // ⏭ on a tile: the next live favorite in the list that isn't on screen takes its place.
 function nextFav(slot) {
   const onScreen = new Set([...rooms, ...Object.values(covers)]), i = favs.indexOf(slot) + 1;
-  const next = [...favs.slice(i), ...favs.slice(0, i)].find(n => statusOf(n) === "public" && !onScreen.has(n) && !skipped.has(n) && !noEmbed.has(n) && !hiddenRooms.has(n));
+  const next = [...favs.slice(i), ...favs.slice(0, i)].find(n => canShow(n, onScreen));
   if (next && slotTile(slot)) swapIn(slot, next);
 }
 function restartFavRot() {
@@ -2077,20 +2082,33 @@ $("pauseMinChk").onchange = e => { pauseMin = e.target.checked; store.set("cg_pa
 
 // Every 20 s each visible stream reports its playback time. If it hasn't moved for two checks
 // in a row (and the video isn't simply paused), the tile is reloaded. A stream that just
-// (re)loaded gets 30 s to start before it's checked.
-const FREEZE_EVERY = 20000, FREEZE_GRACE = 30000;
+// (re)loaded gets 30 s to start before it's checked. A stream that is still frozen after
+// FREEZE_TRIES reloads in a row is left alone (until you reload it or it comes back on), so a
+// room whose player says offline while the list says public doesn't reload forever.
+const FREEZE_EVERY = 20000, FREEZE_GRACE = 30000, FREEZE_TRIES = 3;
 async function checkFrozen() {
   if (!freezeOn || document.hidden) return;
   for (const tile of grid.querySelectorAll(".tile:not(.parked):not(.noembed)")) {
     const s = statusOf(tile.dataset.room);
-    if ((s !== "public" && s !== "unknown") || Date.now() - (tile._loadedAt || 0) < FREEZE_GRACE) continue;
+    if ((s !== "public" && s !== "unknown") || Date.now() - (tile._loadedAt || 0) < FREEZE_GRACE || tile._frozen >= FREEZE_TRIES) continue;
     let st;
     try { st = await window.cg.videoState(playerOf(tile).getWebContentsId()); } catch { continue; }
     if ((!st && s === "unknown") || st?.paused) { tile._stuck = 0; continue; }   // no live info, or paused on purpose
     const t = st ? st.t : -1;                                                      // no video at all counts as stuck
+    if (t !== tile._lastT && tile._lastT !== undefined) tile._frozen = 0;           // it is playing again
     tile._stuck = t === tile._lastT ? (tile._stuck || 0) + 1 : 0;
     tile._lastT = t;
-    if (tile._stuck >= 2) { log("reloaded frozen stream " + tile.dataset.room); loadTile(tile); }
+    if (tile._stuck >= 2) {
+      tile._frozen = (tile._frozen || 0) + 1;
+      log(`${tile._frozen < FREEZE_TRIES ? "reloaded" : "gave up reloading"} frozen stream ${tile.dataset.room} (${tile._frozen}/${FREEZE_TRIES})`);
+      if (tile._frozen < FREEZE_TRIES) loadTile(tile, true);
+      else {                                          // a dud: a live favorite takes its place, and it isn't picked again for a while
+        const room = tile.dataset.room;
+        duds.set(room, Date.now() + DUD_MS);
+        const next = favs.includes(room) && cfg.standinOn ? pickStandin() : null;
+        if (next && slotTile(room) === tile) swapIn(room, next);
+      }
+    }
   }
 }
 setInterval(checkFrozen, FREEZE_EVERY);
