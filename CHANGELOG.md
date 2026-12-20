@@ -1,5 +1,8 @@
 # Cam Grid changelog
 
+## 1.18.0
+- The ⏭ button now brings in the live favorite that has been off screen the longest (like the favorites rotation), so every favorite gets a turn before any repeats. Before, it followed the saved order, which differs from the favorites list on screen, and a room you just replaced could come straight back.
+
 ## 1.17.0
 - Spotlight and Duo: new "Tiles underneath" setting (under Small tiles). With the small tiles on the right or left, that many of them (the last ones) sit in a row under the spotlight and the side strip, and the rest stay at the side. Drag tiles between the two areas to choose which go where. The row has the same size share as the side strip.
 

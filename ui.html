@@ -5,7 +5,7 @@
 <title>Cam Grid</title>
 <!-- Backstop: only this page's own script (checksum kept current by scripts/seal-csp.mjs), no network calls, no forms, no plugins. -->
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'sha256-dMXYT+jdRIF4s1oT6L02ybUMRL03kJC87CHj38Q0610='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
+      content="default-src 'none'; script-src 'sha256-5GfmWgnrFJrUQk9fXQl6CO/6zKnfPWbgc6gzj70YHKo='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { --bg:#0b0b0d; --panel:#16161a; --line:#2a2a31; --text:#e8e8ec; --dim:#8b8b96; --accent:#f0a020; --fav:#ff5c8a; }
@@ -461,7 +461,7 @@
 <script>
 // This page's version (x.y.z), and the app level (main.js/preload.js) it needs. Raise UI_VERSION
 // for every published update; raise NEEDS_BRIDGE only when the page needs something new from the app.
-const UI_VERSION = "1.17.0";
+const UI_VERSION = "1.18.0";
 const NEEDS_BRIDGE = 10;
 
 // Problems are written to the log in Settings (kept by the app, so it survives a restart).
@@ -1348,11 +1348,11 @@ function replaceSlot(slot, keep = false) {
 // favorite that has been off screen longest, so each live favorite gets a turn. The place keeps
 // its sound setting and fullscreen.
 const turn = {};          // room -> when it last came on or went off the screen
+const oldest = (a, b) => (turn[a] || 0) - (turn[b] || 0);
 let favRotTimer = null;
 function rotateFavs() {
   if (!liveMap || minPaused) return;
   const onScreen = new Set([...rooms, ...Object.values(covers)]);
-  const oldest = (a, b) => (turn[a] || 0) - (turn[b] || 0);
   const next = favs.filter(n => canShow(n, onScreen)).sort(oldest)[0];
   const out = rooms.filter(r => favs.includes(r) && !covers[r] && !held.has(r) && !pins.has(r) && statusOf(r) === "public").sort(oldest)[0];
   if (next && out) swapIn(out, next);
@@ -1371,10 +1371,11 @@ function swapIn(out, next) {
   saveRooms(); paintTiles(); renderFavs(); layout();
 }
 
-// ⏭ on a tile: the next live favorite in the list that isn't on screen takes its place.
+// ⏭ on a tile: the live favorite that has been off screen longest takes its place, so every
+// favorite gets a turn before any comes round again.
 function nextFav(slot) {
-  const onScreen = new Set([...rooms, ...Object.values(covers)]), i = favs.indexOf(slot) + 1;
-  const next = [...favs.slice(i), ...favs.slice(0, i)].find(n => canShow(n, onScreen));
+  const onScreen = new Set([...rooms, ...Object.values(covers)]);
+  const next = favs.filter(n => canShow(n, onScreen)).sort(oldest)[0];
   if (next && slotTile(slot)) swapIn(slot, next);
 }
 function restartFavRot() {
