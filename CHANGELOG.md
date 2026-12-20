@@ -1,5 +1,8 @@
 # Cam Grid changelog
 
+## 1.19.2
+- Fixed the window staying on a second monitor that has been switched off. On start, a saved window position on a monitor that isn't there anymore is ignored, so the window opens on the main monitor. If a monitor is switched off or unplugged while the app runs, the window moves to the main monitor. (Needs the new installer: run `npm run release`.)
+
 ## 1.19.1
 - The ⏮ button now only shows after you've used ⏭ on that tile and there is a room to go back to (it no longer records the automatic favorites rotation). It's hidden otherwise.
 
