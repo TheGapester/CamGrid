@@ -1,5 +1,8 @@
 # Cam Grid changelog
 
+## 1.19.1
+- The ⏮ button now only shows after you've used ⏭ on that tile and there is a room to go back to (it no longer records the automatic favorites rotation). It's hidden otherwise.
+
 ## 1.19.0
 - New ⏮ button next to ⏭: takes a tile back to the room it showed before (up to 10 steps, through ⏭ and the favorites rotation). Rooms that are offline or already on screen are skipped. The button is dimmed when there is nothing to go back to.
 

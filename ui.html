@@ -5,7 +5,7 @@
 <title>Cam Grid</title>
 <!-- Backstop: only this page's own script (checksum kept current by scripts/seal-csp.mjs), no network calls, no forms, no plugins. -->
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'sha256-7XCQL2gDMoMPbsBfxz9mcYp16/iMk/obkf8gdp4iE3U='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
+      content="default-src 'none'; script-src 'sha256-xjoUbM9y9iOPJ5l9bq51lXnp2PzBOAUdZaurEXOPlzE='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { --bg:#0b0b0d; --panel:#16161a; --line:#2a2a31; --text:#e8e8ec; --dim:#8b8b96; --accent:#f0a020; --fav:#ff5c8a; }
@@ -137,7 +137,6 @@
   .bar .name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .bar .standin { flex:1; overflow:hidden; text-overflow:ellipsis; }
   .tile.standin-tile .bar .nxt, .tile.standin-tile .bar .prv { display:none; }
-  .bar .prv:disabled { opacity:.35; }
   .bar button { padding:0 6px; font-size:12px; line-height:18px; }
   .bar .fav { color:var(--fav); }
   .bar .pin.is { border-color:var(--accent); }
@@ -462,7 +461,7 @@
 <script>
 // This page's version (x.y.z), and the app level (main.js/preload.js) it needs. Raise UI_VERSION
 // for every published update; raise NEEDS_BRIDGE only when the page needs something new from the app.
-const UI_VERSION = "1.19.0";
+const UI_VERSION = "1.19.1";
 const NEEDS_BRIDGE = 10;
 
 // Problems are written to the log in Settings (kept by the app, so it survives a restart).
@@ -1121,7 +1120,7 @@ function paintTile(tile) {
   dot.style.display = cfg.liveOn ? "" : "none";
   const u = liveMap?.get(name)?.users;
   tile.querySelector(".viewers").textContent = s === "public" && u != null ? "👁 " + u : "";
-  tile.querySelector(".prv").disabled = !tile._back?.length;
+  tile.querySelector(".prv").hidden = !tile._back?.length;   // only after ⏭, while there is somewhere to go back to
   tile.querySelector(".fav").hidden = favs.includes(name);   // only rooms that aren't favorites yet get a ♥
   tile.querySelector(".pin").classList.toggle("is", pins.has(tile.dataset.slot));
   if (!tile.classList.contains("standin-tile")) {
@@ -1363,11 +1362,9 @@ function rotateFavs() {
 }
 
 // Puts a live favorite into a tile's place; the tile keeps its position, sound setting and fullscreen.
-function swapIn(out, next, back = false) {
-  const tile = slotTile(out);
-  if (!back) tile._back = [...(tile._back || []), out].slice(-10);   // what ⏮ goes back to
+function swapIn(out, next) {
   rooms[rooms.indexOf(out)] = next;
-  retarget(tile, next, next, false);
+  retarget(slotTile(out), next, next, false);
   turn[out] = turn[next] = Date.now();
   delete lastShow[out]; lastShow[next] = "public";
   held.delete(out);
@@ -1382,7 +1379,7 @@ function prevFav(slot) {
   const tile = slotTile(slot), onScreen = new Set([...rooms, ...Object.values(covers)]);
   let prev;
   while ((prev = tile?._back?.pop()) && !canShow(prev, onScreen));
-  if (prev) swapIn(slot, prev, true); else paintTiles();
+  if (prev) swapIn(slot, prev); else paintTiles();
 }
 
 // ⏭ on a tile: the live favorite that has been off screen longest takes its place, so every
@@ -1390,7 +1387,10 @@ function prevFav(slot) {
 function nextFav(slot) {
   const onScreen = new Set([...rooms, ...Object.values(covers)]);
   const next = favs.filter(n => canShow(n, onScreen)).sort(oldest)[0];
-  if (next && slotTile(slot)) swapIn(slot, next);
+  const tile = slotTile(slot);
+  if (!next || !tile) return;
+  tile._back = [...(tile._back || []), slot].slice(-10);   // what ⏮ goes back to
+  swapIn(slot, next);
 }
 function restartFavRot() {
   clearInterval(favRotTimer); favRotTimer = null;
