@@ -1,6 +1,6 @@
 {
-  "ui": "1.19.1",
+  "ui": "1.19.2",
   "bridge": 10,
-  "sha256": "2fe2b0d5c503ee27da79c74b9acbec386e375731a92d602e65950cc09b233d72",
-  "commit": "f18ea2e262c5d6c7c27b06220e650239698bd207"
+  "sha256": "e97fd030908b241c3980c2f87fef94f85417d20acfd641abed25c8afdde6b6d2",
+  "commit": "a2297c32d468544dc9dce6e8ae282b2688d76358"
 }
