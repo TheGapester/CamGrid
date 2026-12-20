@@ -1,5 +1,8 @@
 # Cam Grid changelog
 
+## 1.19.0
+- New ⏮ button next to ⏭: takes a tile back to the room it showed before (up to 10 steps, through ⏭ and the favorites rotation). Rooms that are offline or already on screen are skipped. The button is dimmed when there is nothing to go back to.
+
 ## 1.18.0
 - The ⏭ button now brings in the live favorite that has been off screen the longest (like the favorites rotation), so every favorite gets a turn before any repeats. Before, it followed the saved order, which differs from the favorites list on screen, and a room you just replaced could come straight back.
 
