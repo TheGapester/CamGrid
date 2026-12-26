@@ -1,5 +1,5 @@
 # Publishes Cam Grid when its source in source/ changes. The grid page is always published; when
-# main.js, preload.js or build/ changed, the installer is built (on a GitHub Windows machine) and
+# main.js, preload.js, build/ or package.json (apart from its version) changed, the installer is built (on a GitHub Windows machine) and
 # uploaded to Releases first. Uses scripts/publish-update.mjs and scripts/release.mjs.
 name: Publish
 
@@ -37,7 +37,10 @@ jobs:
       - name: Did the app itself change?
         id: app
         run: |
-          if [ -z "$BEFORE" ] || ! git diff --quiet "$BEFORE" HEAD -- main.js preload.js build 2>/dev/null; then
+          # (package.json counts too, except for its version line, which changes every release)
+          if [ -z "$BEFORE" ] \
+             || ! git diff --quiet "$BEFORE" HEAD -- main.js preload.js build 2>/dev/null \
+             || git diff -U0 "$BEFORE" HEAD -- package.json | grep -E '^[+-] ' | grep -qv '"version"'; then
             echo "rebuild=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Build and upload the installer

@@ -9,7 +9,7 @@
   "scripts": {
     "start": "electron .",
     "predist": "node scripts/sync-version.mjs",
-    "dist": "electron-builder --win nsis",
+    "dist": "electron-builder --win nsis --publish never",
     "publish-update": "node scripts/publish-update.mjs",
     "release": "npm install electron@latest electron-builder@latest --save-dev && npm run dist && node scripts/release.mjs && node scripts/publish-update.mjs"
   },
