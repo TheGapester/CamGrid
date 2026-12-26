@@ -1,5 +1,8 @@
 # Cam Grid changelog
 
+## 1.20.3
+- Takes back the 1.20.1 change that stopped Chromium slowing covered windows. It didn't fix the buffering and may have made it worse. (Comes with a new installer.)
+
 ## 1.20.2
 - Fixes 1.20.1 opening with a dead page (Settings did nothing, favorites didn't show; your data was never touched). The automatic build ran on Windows, which changed the page's line endings, and the page's security checksum no longer matched. The checksum is now worked out the way browsers do, whatever the line endings. (Comes with a new installer, which you need to install by hand this once.)
 
