@@ -18,6 +18,7 @@
     "electron-builder": "latest"
   },
   "build": {
+    "publish": { "provider": "github", "owner": "TheGapester", "repo": "CamGrid" },
     "appId": "com.camgrid.app",
     "productName": "Cam Grid",
     "directories": {

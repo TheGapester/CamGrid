@@ -48,9 +48,7 @@ jobs:
       - name: Build and upload the installer
         if: steps.app.outputs.rebuild == 'true'
         run: |
-          # Built in a copy outside the git checkout, like on a PC: inside it, electron-builder looks for a GitHub repo to publish to and fails.
-          cp -r source "$(cygpath -u "$RUNNER_TEMP")/app"
-          cd "$(cygpath -u "$RUNNER_TEMP")/app"
+          cd source
           npm install electron@latest electron-builder@latest --save-dev
           npm run dist
           node scripts/release.mjs
