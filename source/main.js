@@ -96,6 +96,24 @@ function rescueWindow(win) {
   win.setBounds({ x: w.x + Math.round((w.width - width) / 2), y: w.y + Math.round((w.height - height) / 2), width, height });
 }
 
+// Experiment: while a window is fullscreen, keep a clear 2x2 window over its bottom-right corner. Windows draws an
+// uncovered fullscreen window by a direct route that makes the video here stutter; anything on top (Task Manager) avoids it.
+function watchFullscreen(win) {
+  let dot = null;
+  const drop = () => { if (dot && !dot.isDestroyed()) dot.destroy(); dot = null; };
+  const sync = () => {
+    if (!win.isFullScreen()) return drop();
+    if (dot) return;
+    const b = win.getBounds();
+    dot = new BrowserWindow({ x: b.x + b.width - 2, y: b.y + b.height - 2, width: 2, height: 2, transparent: true, frame: false,
+      focusable: false, skipTaskbar: true, alwaysOnTop: true, resizable: false, show: false });
+    dot.setIgnoreMouseEvents(true);
+    dot.showInactive();
+  };
+  for (const ev of ["enter-full-screen", "leave-full-screen", "enter-html-full-screen", "leave-html-full-screen"]) win.on(ev, sync);
+  win.on("closed", drop);
+}
+
 function createWindow(id = "") {
   const b = loadBounds(id), main = wins.get("");
   const at = onScreen(b) ? b : main && { x: main.getBounds().x + 40, y: main.getBounds().y + 40 };   // else: a new second window sits next to the main one
@@ -115,6 +133,7 @@ function createWindow(id = "") {
     }
   });
   wins.set(id, win);
+  watchFullscreen(win);
   if (b.maximized) win.maximize();
   loadUi(win, id);
 

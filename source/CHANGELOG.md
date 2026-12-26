@@ -1,5 +1,8 @@
 # Cam Grid changelog
 
+## 1.20.4
+- Experiment for the buffering when the second window goes fullscreen: while a window is fullscreen, the app keeps a clear 2x2 pixel window over its bottom-right corner. Anything on top of a fullscreen window (even Task Manager) stopped the buffering for you, so this tries to do the same thing quietly. If it doesn't help, it will be taken out again. (Comes with a new installer.)
+
 ## 1.20.3
 - Takes back the 1.20.1 change that stopped Chromium slowing covered windows. It didn't fix the buffering and may have made it worse. (Comes with a new installer.)
 

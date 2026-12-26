@@ -1,7 +1,7 @@
 {
   "name": "cam-grid",
   "productName": "Cam Grid",
-  "version": "1.20.3",
+  "version": "1.20.4",
   "description": "Watch several Chaturbate rooms at once in one window.",
   "main": "main.js",
   "private": true,
