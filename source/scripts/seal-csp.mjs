@@ -14,7 +14,8 @@ if (scripts.length !== 1 || (html.match(/<script/g) || []).length !== 1) {
 const ids = [...html.replace(scripts[0][0], '').matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);
 const dup = [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))];
 if (dup.length) { console.error('app/index.html has duplicate ids: ' + dup.join(', ')); process.exit(1); }
-const hash = "'sha256-" + createHash('sha256').update(scripts[0][1]).digest('base64') + "'";
+// Browsers read every line ending in a page as \n before hashing, so hash it that way too (a Windows checkout has \r\n).
+const hash = "'sha256-" + createHash('sha256').update(scripts[0][1].replace(/\r\n?/g, '\n')).digest('base64') + "'";
 const sealed = html.replace(/script-src 'sha256-[^']*'/, 'script-src ' + hash);
 if (sealed === html && !html.includes('script-src ' + hash)) {
   console.error('app/index.html has no script-src checksum slot.'); process.exit(1);
