@@ -1,0 +1,50 @@
+# Publishes Cam Grid when its source in source/ changes. The grid page is always published; when
+# main.js, preload.js or build/ changed, the installer is built (on a GitHub Windows machine) and
+# uploaded to Releases first. Uses scripts/publish-update.mjs and scripts/release.mjs.
+name: Publish
+
+on:
+  push:
+    branches: [main]
+    paths: ["source/**"]
+  workflow_dispatch:            # "Run workflow" in the Actions tab: always rebuilds the installer
+
+permissions:
+  contents: write               # releases and the update files, in this repo only
+
+concurrency:
+  group: publish                # one at a time, in order
+
+defaults:
+  run:
+    shell: bash
+    working-directory: source
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BEFORE: ${{ github.event.before }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Did the app itself change?
+        id: app
+        run: |
+          if [ -z "$BEFORE" ] || ! git diff --quiet "$BEFORE" HEAD -- main.js preload.js build 2>/dev/null; then
+            echo "rebuild=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build and upload the installer
+        if: steps.app.outputs.rebuild == 'true'
+        run: |
+          npm install electron@latest electron-builder@latest --save-dev
+          npm run dist
+          node scripts/release.mjs
+      - name: Publish the grid page
+        run: node scripts/publish-update.mjs

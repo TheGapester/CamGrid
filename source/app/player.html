@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<!-- Locked down: this page may only show a Chaturbate stream in its frame, nothing else. -->
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; frame-src https://chaturbate.com; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>player</title>
+<style>
+  html, body { margin:0; height:100%; background:#000; overflow:hidden; }
+  iframe { display:block; border:0; width:100%; height:100%; }
+</style>
+</head>
+<body>
+<!-- Each tile in the app loads this small page, which holds the stream in a frame.
+     Chaturbate's embeds only run when they're inside another page, as they are on a website. -->
+<iframe id="f" scrolling="no" allow="autoplay; fullscreen" allowfullscreen></iframe>
+<script>
+  const src = new URLSearchParams(location.search).get("src") || "";
+  if (/^https:\/\/chaturbate\.com\/embed\//.test(src)) document.getElementById("f").src = src;
+</script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+{
+  "name": "cam-grid",
+  "productName": "Cam Grid",
+  "version": "1.20.0",
+  "description": "Watch several Chaturbate rooms at once in one window.",
+  "main": "main.js",
+  "private": true,
+  "updateRepo": "TheGapester/CamGrid",
+  "scripts": {
+    "start": "electron .",
+    "predist": "node scripts/sync-version.mjs",
+    "dist": "electron-builder --win nsis",
+    "publish-update": "node scripts/publish-update.mjs",
+    "release": "npm install electron@latest electron-builder@latest --save-dev && npm run dist && node scripts/release.mjs && node scripts/publish-update.mjs"
+  },
+  "devDependencies": {
+    "electron": "latest",
+    "electron-builder": "latest"
+  },
+  "build": {
+    "appId": "com.camgrid.app",
+    "productName": "Cam Grid",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "app/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Cam Grid",
+      "artifactName": "CamGrid-Setup-${version}.${ext}"
+    }
+  }
+}
