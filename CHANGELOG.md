@@ -1,10 +1,10 @@
 # Cam Grid changelog
 
 ## 1.20.0
-- The second window is back: the ⧉ button in the side panel opens a second window with its own grid, layout and pins. Favorites, hidden rooms and settings are shared, and the app reopens the second window next time (until you close it yourself). Stand-ins, rotation, filling and ⏭ skip rooms the other window shows, the favorites list in each window outlines the favorites showing in either window, and go-live alerts come only from the main window. Closing the main window closes the app. The Windows dropdown is called "Tiles" again. (Needs the new installer: run `npm run release`.)
+- The second window is back: the ⧉ button in the side panel opens a second window with its own grid, layout and pins. Favorites, hidden rooms and settings are shared, and the app reopens the second window next time (until you close it yourself). Stand-ins, rotation, filling and ⏭ skip rooms the other window shows, the favorites list in each window outlines the favorites showing in either window, and go-live alerts come only from the main window. Closing the main window closes the app. The Windows dropdown is called "Tiles" again. (Comes with a new installer.)
 
 ## 1.19.2
-- Fixed the window staying on a second monitor that has been switched off. On start, a saved window position on a monitor that isn't there anymore is ignored, so the window opens on the main monitor. If a monitor is switched off or unplugged while the app runs, the window moves to the main monitor. (Needs the new installer: run `npm run release`.)
+- Fixed the window staying on a second monitor that has been switched off. On start, a saved window position on a monitor that isn't there anymore is ignored, so the window opens on the main monitor. If a monitor is switched off or unplugged while the app runs, the window moves to the main monitor. (Comes with a new installer.)
 
 ## 1.19.1
 - The ⏮ button now only shows after you've used ⏭ on that tile and there is a room to go back to (it no longer records the automatic favorites rotation). It's hidden otherwise.
