@@ -8,6 +8,9 @@ const { spawn } = require("child_process");
 
 // Let streams play with sound without a click first (sound is then controlled per tile).
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
+// With two windows, a fullscreen one can make Chromium think the other is covered and slow its video down.
+app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
+app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
 app.setAppUserModelId("com.camgrid.app");          // needed for Windows notifications
 
 const EMBED_RE = /^https:\/\/chaturbate\.com\/embed\//;
