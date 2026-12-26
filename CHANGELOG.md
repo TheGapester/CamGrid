@@ -1,5 +1,8 @@
 # Cam Grid changelog
 
+## 1.20.2
+- Fixes 1.20.1 opening with a dead page (Settings did nothing, favorites didn't show; your data was never touched). The automatic build ran on Windows, which changed the page's line endings, and the page's security checksum no longer matched. The checksum is now worked out the way browsers do, whatever the line endings. (Comes with a new installer, which you need to install by hand this once.)
+
 ## 1.20.1
 - Possible fix for streams buffering when the second window goes fullscreen: the app no longer lets Windows/Chromium treat a window as covered (and slow its video) just because another window is fullscreen. If it doesn't help, this change will be taken out again.
 
