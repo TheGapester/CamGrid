@@ -1,0 +1,2 @@
+# Same line endings on every machine (a Windows checkout would otherwise change them).
+* text=auto eol=lf

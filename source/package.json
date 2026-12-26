@@ -1,7 +1,7 @@
 {
   "name": "cam-grid",
   "productName": "Cam Grid",
-  "version": "1.20.4",
+  "version": "1.21.0",
   "description": "Watch several Chaturbate rooms at once in one window.",
   "main": "main.js",
   "private": true,
@@ -11,11 +11,11 @@
     "predist": "node scripts/sync-version.mjs",
     "dist": "electron-builder --win nsis --publish never",
     "publish-update": "node scripts/publish-update.mjs",
-    "release": "npm install electron@latest electron-builder@latest --save-dev && npm run dist && node scripts/release.mjs && node scripts/publish-update.mjs"
+    "release": "npm ci && npm run dist && node scripts/release.mjs && node scripts/publish-update.mjs"
   },
   "devDependencies": {
-    "electron": "latest",
-    "electron-builder": "latest"
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
   },
   "build": {
     "publish": {

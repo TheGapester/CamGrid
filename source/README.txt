@@ -20,10 +20,10 @@ ONE-TIME SETUP
 3. Open the folder in File Explorer, click the address bar, type  cmd  and press Enter.
    A black command window opens in this folder.
 
-4. Type this and press Enter (it downloads the latest Electron and build tools;
-   takes a few minutes):
+4. Type this and press Enter (it downloads Electron and the build tools, in the exact
+   versions listed in package-lock.json; takes a few minutes):
 
-       npm install --save-dev electron@latest electron-builder@latest
+       npm ci
 
 
 TRY IT
@@ -79,13 +79,20 @@ permission once, the update installs quietly, and Cam Grid reopens.
 
 AUTOMATIC PUBLISHING (GitHub does it)
 The repo also holds this folder's files under source\, and a workflow (.github\workflows\
-publish.yml) that runs on GitHub whenever source\ changes. It publishes the grid page, and
-when main.js, preload.js or build\ changed it first builds the installer on a GitHub Windows
-machine and uploads it to Releases. Failed runs show under the repo's Actions tab (and
+publish.yml) that runs on GitHub whenever source\ changes. It first starts the grid page in
+the real Electron (scripts\smoke.js) and stops if the page doesn't run. Then it publishes the
+page, and when main.js, preload.js, build\ or the tool versions changed it first builds the
+installer on a GitHub Windows machine and uploads it to Releases. Failed runs show under the repo's Actions tab (and
 GitHub emails you). The commands above still work on this PC as a fallback.
 
 The app only accepts files from that repo that match the checksums published with them.
 
-npm run release also fetches the newest Electron and build tools first, so every release
-keeps the app's built-in browser current. Run "npm start" once before releasing to check
-that tiles still play with the new Electron.
+Electron and the build tools are fixed versions (package.json and package-lock.json), so a
+build never picks up an untested Electron by itself. To move to a newer Electron, change the
+two version numbers in package.json, run "npm install" to refresh package-lock.json, and
+run "npm start" once to check that tiles still play.
+
+AUTOMATIC BACKUPS
+The app saves favorites, settings and history once a day to %APPDATA%\Cam Grid\backups and
+keeps the last 7 files (Settings > Backup > Automatic backups opens the folder). Load one
+with Import.

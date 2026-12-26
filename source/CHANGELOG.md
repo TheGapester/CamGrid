@@ -1,7 +1,14 @@
 # Cam Grid changelog
 
+## 1.21.0
+- Automatic backups: the app saves your favorites, settings and history to a file by itself every day and keeps the last 7. Settings > Backup has a new "Automatic backups" button that opens the folder; load one with Import.
+- If the app's page ever fails to start again (as in 1.20.1), the app notices, goes back to the page it was installed with, and if that doesn't work offers to install the latest version itself.
+- Fixed: the second window's spotlight and the main window's second Duo spotlight were saved under the same name and could overwrite each other. (The main window's second Duo spotlight is picked afresh once after this update.)
+- Safer automatic builds: the Electron and build tool versions are now fixed (Electron 45.8.2) instead of "newest at build time", and every build first starts the page in the real app and stops if it doesn't run.
+- (Comes with a new installer.)
+
 ## 1.20.4
-- Experiment for the buffering when the second window goes fullscreen: while a window is fullscreen, the app keeps a clear 2x2 pixel window over its bottom-right corner. Anything on top of a fullscreen window (even Task Manager) stopped the buffering for you, so this tries to do the same thing quietly. If it doesn't help, it will be taken out again. (Comes with a new installer.)
+- Fix for the buffering when the second window goes fullscreen: while a window is fullscreen, the app keeps a clear 2x2 pixel window over its bottom-right corner. Anything on top of a fullscreen window (even Task Manager) stopped the buffering for you, so the app now does the same thing quietly. (Comes with a new installer.)
 
 ## 1.20.3
 - Takes back the 1.20.1 change that stopped Chromium slowing covered windows. It didn't fix the buffering and may have made it worse. (Comes with a new installer.)

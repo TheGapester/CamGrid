@@ -1,5 +1,5 @@
 // Cam Grid desktop app: the window, per-tile sound, the live check and link handling.
-const { app, BrowserWindow, ipcMain, webContents, session, shell, net, Menu, screen } = require("electron");
+const { app, BrowserWindow, ipcMain, webContents, session, shell, net, Menu, screen, dialog } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const { pathToFileURL } = require("url");
@@ -20,7 +20,7 @@ const isPlayer = url => typeof url === "string" && url.startsWith(PLAYER_URL);
 /* ---------- which grid page to load ---------- */
 // What this main.js + preload.js provide to the grid page. Raise it whenever they change
 // in a way the page depends on; a downloaded page that needs more is never loaded.
-const BRIDGE = 11;
+const BRIDGE = 12;
 const BUNDLED_UI = path.join(__dirname, "app", "index.html");
 const downloadedUi = () => path.join(app.getPath("userData"), "ui", "index.html");
 // Versions look like 0.0.3. Returns >0 if a is newer than b, <0 if older, 0 if the same.
@@ -54,7 +54,17 @@ let quitting = false;
 app.on("before-quit", () => { quitting = true; });
 const allWindows = () => [...wins.values()].filter(w => !w.isDestroyed());
 const tellAll = (channel, ...args) => allWindows().forEach(w => w.webContents.send(channel, ...args));
-const loadUi = (win, id) => win.loadFile(currentUi().file, { query: { w: id } });   // the page reads ?w= to know which window it is
+// Loads the grid page (it reads ?w= to know which window it is). The page reports in when its script has run;
+// if it hasn't 5 seconds after loading, it's broken (as in 1.20.1) and can't update itself, so the app steps in.
+const loads = new WeakMap();                       // window -> its latest load
+function loadUi(win, id) {
+  const load = { ready: false };
+  loads.set(win, load);
+  win.loadFile(currentUi().file, { query: { w: id } }).then(() => setTimeout(() => {
+    if (!load.ready && !win.isDestroyed() && loads.get(win) === load) rescuePage();
+  }, 5000), () => {});
+}
+ipcMain.on("page-ready", e => { const load = loads.get(BrowserWindow.fromWebContents(e.sender)); if (load) load.ready = true; });
 
 /* ---------- log (shown in Settings; kept in a file so it survives a restart) ---------- */
 const LOG_FILE = () => path.join(app.getPath("userData"), "cam-grid.log");
@@ -96,8 +106,8 @@ function rescueWindow(win) {
   win.setBounds({ x: w.x + Math.round((w.width - width) / 2), y: w.y + Math.round((w.height - height) / 2), width, height });
 }
 
-// Experiment: while a window is fullscreen, keep a clear 2x2 window over its bottom-right corner. Windows draws an
-// uncovered fullscreen window by a direct route that makes the video here stutter; anything on top (Task Manager) avoids it.
+// While a window is fullscreen, keep a clear 2x2 window over its bottom-right corner. Windows draws an uncovered
+// fullscreen window by a direct route that made the video stutter here; anything on top (even Task Manager) avoids it.
 function watchFullscreen(win) {
   let dot = null;
   const drop = () => { if (dot && !dot.isDestroyed()) dot.destroy(); dot = null; };
@@ -355,7 +365,7 @@ ipcMain.handle("app-update-check", asResult(async () => {
 // Downloads the installer (checking size and checksum as it arrives), then runs it silently with
 // admin rights (Windows asks once). The installer closes this app, updates it and reopens it.
 let installing = false;
-ipcMain.handle("app-update-install", asResult(async () => {
+const installAppUpdate = asResult(async () => {
   if (installing) throw new Error("an app update is already downloading");
   installing = true;
   const dir = path.join(app.getPath("temp"), "cam-grid-update");
@@ -395,7 +405,45 @@ ipcMain.handle("app-update-install", asResult(async () => {
     fs.rmSync(dir, { recursive: true, force: true });
     throw e;
   } finally { installing = false; }
-}));
+});
+ipcMain.handle("app-update-install", installAppUpdate);
+
+// The grid page didn't start. A downloaded page is dropped for the one installed with the app; if that one
+// is broken too, offer the newest app build (once per run), since Settings can't be reached.
+let rescued = false;
+async function rescuePage() {
+  if (rescued) return;
+  log("the grid page didn't start");
+  if (currentUi().file === downloadedUi()) {
+    fs.rmSync(downloadedUi(), { force: true });
+    return wins.forEach((win, id) => !win.isDestroyed() && loadUi(win, id));
+  }
+  rescued = true;
+  const { response } = await dialog.showMessageBox({ type: "warning", title: "Cam Grid", message: "Cam Grid didn't start properly",
+    detail: "Your favorites and settings are not affected. Installing the latest version usually fixes this.",
+    buttons: ["Install the latest version", "Close"], defaultId: 0, cancelId: 1 });
+  if (response !== 0) return;
+  const r = await installAppUpdate();
+  if (!r.error) return;
+  await dialog.showMessageBox({ type: "error", title: "Cam Grid", message: "The update couldn't be installed",
+    detail: r.error + ". The download page will open in your browser." });
+  shell.openExternal(`https://github.com/${UPDATE_REPO}/releases/latest`);
+}
+
+/* ---------- automatic backups (the page sends one a day; the last 7 are kept) ---------- */
+const BACKUP_DIR = () => path.join(app.getPath("userData"), "backups");
+const BACKUP_RE = /^cam-grid-backup-\d{4}-\d\d-\d\d\.json$/;
+ipcMain.on("backup-save", (_e, text) => {
+  try {
+    if (typeof text !== "string" || text.length > 20_000_000 || JSON.parse(text).app !== "cam-grid") throw new Error("not a Cam Grid backup");
+    const dir = BACKUP_DIR(), file = path.join(dir, `cam-grid-backup-${new Date().toLocaleDateString("sv-SE")}.json`);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(file + ".tmp", text);
+    fs.renameSync(file + ".tmp", file);                               // swap in one step
+    fs.readdirSync(dir).filter(f => BACKUP_RE.test(f)).sort().slice(0, -7).forEach(f => fs.rmSync(path.join(dir, f), { force: true }));
+  } catch (e) { log("automatic backup failed: " + e.message); }
+});
+ipcMain.on("backup-open", () => { fs.mkdirSync(BACKUP_DIR(), { recursive: true }); shell.openPath(BACKUP_DIR()); });
 
 // Fixed facts the grid page needs about this app.
 ipcMain.on("app-info", e => { e.returnValue = { playerUrl: PLAYER_URL, bridge: BRIDGE, version: app.getVersion() }; });

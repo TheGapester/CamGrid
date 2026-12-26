@@ -5,7 +5,7 @@
 <title>Cam Grid</title>
 <!-- Backstop: only this page's own script (checksum kept current by scripts/seal-csp.mjs), no network calls, no forms, no plugins. -->
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'sha256-Qf4PnbS+VH6GBx+AfwV1wzmAvEtC7SW96ciJJpOEM7c='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
+      content="default-src 'none'; script-src 'sha256-rCDhq1KN9/UuHrim58AADRcDGMDedzrlmkXZHJtre48='; style-src 'unsafe-inline'; img-src https: data: blob:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { --bg:#0b0b0d; --panel:#16161a; --line:#2a2a31; --text:#e8e8ec; --dim:#8b8b96; --accent:#f0a020; --fav:#ff5c8a; }
@@ -413,6 +413,8 @@
     </div>
     <input id="importFile" type="file" accept=".json,application/json" hidden>
     <p class="hint">Keep a copy of your favorites, settings and history, or move them to another PC.</p>
+    <div class="row"><button id="backupDirBtn" title="Open the folder with the automatic backups">📂 Automatic backups</button></div>
+    <p class="hint">The app also saves a backup by itself every day and keeps the last 7. Load one with ⬆ Import.</p>
   </section>
     </div>
   </div>
@@ -462,8 +464,8 @@
 <script>
 // This page's version (x.y.z), and the app level (main.js/preload.js) it needs. Raise UI_VERSION
 // for every published update; raise NEEDS_BRIDGE only when the page needs something new from the app.
-const UI_VERSION = "1.20.4";
-const NEEDS_BRIDGE = 11;
+const UI_VERSION = "1.21.0";
+const NEEDS_BRIDGE = 12;
 
 // Problems are written to the log in Settings (kept by the app, so it survives a restart).
 const log = m => window.cg.log(m);
@@ -480,9 +482,11 @@ const ASPECT = 16 / 9, GAP = 4, PAD = 4, BAR = 24, BORDER = 2, STRIP_DEFAULT = 0
 // The main window ("") and the second one ("2") each have their own rooms and layout; everything else is shared.
 const WIN = new URLSearchParams(location.search).get("w") || "";
 if (WIN) document.title = "Cam Grid 2";
-const OWN = new Set(["cg_rooms", "cg_cols", "cg_mode", "cg_spot", "cg_spot2", "cg_spotpos", "cg_under", "cg_rot", "cg_rotsec",
+const OWN = new Set(["cg_rooms", "cg_cols", "cg_mode", "cg_spot", "cg_spotb", "cg_spotpos", "cg_under", "cg_rot", "cg_rotsec",
   "cg_collapsed", "cg_strip", "cg_fit", "cg_hist", "cg_histopen", "cg_pins", "cg_browse", "cg_shown"]);
 const keyOf = k => OWN.has(k) ? k + WIN : k;
+// Up to 1.20.4 the second big Duo tile was saved as cg_spot2, the same name as the second window's spotlight (cg_spot + "2").
+if (localStorage.cg_spot22 != null) { localStorage.cg_spotb2 = localStorage.cg_spot22; localStorage.removeItem("cg_spot22"); }
 const store = {
   get(k, d) { try { const v = localStorage.getItem(keyOf(k)); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(keyOf(k), JSON.stringify(v)); return true; } catch { return false; } }
@@ -498,7 +502,7 @@ let cols      = store.get("cg_cols", "auto");
 let mode      = store.get("cg_mode", "grid");   // grid | spotlight | duo | mosaic
 if (!["grid", "spotlight", "duo", "mosaic"].includes(mode)) mode = "grid";
 let spotRoom  = store.get("cg_spot", null);    // slot in the spotlight (the featured tile in Mosaic)
-let spotRoom2 = store.get("cg_spot2", null);   // Duo spotlight: the second big tile
+let spotRoom2 = store.get("cg_spotb", null);   // Duo spotlight: the second big tile
 let spotPos   = store.get("cg_spotpos", "auto"); // Spotlight/Duo: where the small tiles go
 let under     = store.get("cg_under", 0);       // Spotlight/Duo with the small tiles at the side: how many go in a row underneath
 let shield    = store.get("cg_shield", true);
@@ -918,7 +922,7 @@ function render() {
 function spotlight(slot, manual) {
   if (mode === "grid") { mode = "spotlight"; $("layoutSel").value = mode; store.set("cg_mode", mode); }
   // Duo: the tile that was big stays big as the second one.
-  if (mode === "duo" && slot !== spotRoom) { spotRoom2 = spotRoom; store.set("cg_spot2", spotRoom2); }
+  if (mode === "duo" && slot !== spotRoom) { spotRoom2 = spotRoom; store.set("cg_spotb", spotRoom2); }
   spotRoom = slot; store.set("cg_spot", spotRoom);
   if (rotMode === "both") soundTo(slot);        // the sound follows the spotlight
   layout();
@@ -1016,7 +1020,7 @@ function enableDrag(tile) {
       if (bigMode() && (a === spotRoom || b === spotRoom)) {
         spotlight(a === spotRoom ? b : a, true);                      // into or out of the main big spot
       } else if (mode === "duo" && (a === spotRoom2 || b === spotRoom2)) {
-        spotRoom2 = a === spotRoom2 ? b : a; store.set("cg_spot2", spotRoom2);   // the second big spot
+        spotRoom2 = a === spotRoom2 ? b : a; store.set("cg_spotb", spotRoom2);   // the second big spot
         layout(); stopRotation();
       } else {
         const from = rooms.indexOf(a); rooms.splice(from, 1);
@@ -1062,7 +1066,7 @@ function rotateDuo() {
   const after = rooms.map((_, k) => rooms[(i + 1 + k) % rooms.length]);
   const pool = after.filter(r => !cur.includes(r) && !pins.has(r));
   [spotRoom, spotRoom2] = cur.map((r, j) => movable[j] ? pool.shift() ?? r : r);
-  store.set("cg_spot", spotRoom); store.set("cg_spot2", spotRoom2);
+  store.set("cg_spot", spotRoom); store.set("cg_spotb", spotRoom2);
   if (rotMode === "both") soundTo(spotRoom);
   layout();
 }
@@ -1353,7 +1357,7 @@ function replaceSlot(slot, keep = false) {
     rooms.splice(i, 1);
   }
   if (spotRoom === slot) { spotRoom = next ?? null; store.set("cg_spot", spotRoom); }
-  if (spotRoom2 === slot) { spotRoom2 = next ?? null; store.set("cg_spot2", spotRoom2); }
+  if (spotRoom2 === slot) { spotRoom2 = next ?? null; store.set("cg_spotb", spotRoom2); }
 }
 
 // Rotating favorites: every N seconds the favorite on screen longest gives its place to the live
@@ -1379,7 +1383,7 @@ function swapIn(out, next) {
   held.delete(out);
   if (pins.delete(out)) pins.add(next);
   if (spotRoom === out) { spotRoom = next; store.set("cg_spot", spotRoom); }
-  if (spotRoom2 === out) { spotRoom2 = next; store.set("cg_spot2", spotRoom2); }
+  if (spotRoom2 === out) { spotRoom2 = next; store.set("cg_spotb", spotRoom2); }
   saveRooms(); paintTiles(); renderFavs(); layout();
 }
 
@@ -1802,15 +1806,25 @@ $("logCopy").onclick = e => navigator.clipboard.writeText(logBox.textContent).th
 
 /* ================= Backup: export / import ================= */
 
-$("exportBtn").onclick = () => {
+function backupText() {
   const data = {};
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
     if (k.startsWith("cg_")) data[k] = localStorage.getItem(k);
   }
-  const file = { app: "cam-grid", version: 1, exported: new Date().toISOString(), data };
+  return JSON.stringify({ app: "cam-grid", version: 1, exported: new Date().toISOString(), data }, null, 2);
+}
+// The main window hands the app a backup a minute after starting and every 6 hours (one file per day).
+// Never with an empty favorites list, so a wiped store can't push the good backups out.
+if (!WIN) {
+  const autoBackup = () => { if (favs.length) window.cg.backupSave(backupText()); };
+  setTimeout(autoBackup, 60000);
+  setInterval(autoBackup, 6 * 3600000);
+}
+$("backupDirBtn").onclick = () => window.cg.backupOpen();
+$("exportBtn").onclick = () => {
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: "application/json" }));
+  a.href = URL.createObjectURL(new Blob([backupText()], { type: "application/json" }));
   a.download = `cam-grid-backup-${new Date().toISOString().slice(0, 10)}.json`;
   document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
@@ -2069,7 +2083,7 @@ function undoClose() {
   }
   if (!back.length) return;
   if (back.includes(spot)) { spotRoom = spot; store.set("cg_spot", spot); }
-  if (back.includes(spot2)) { spotRoom2 = spot2; store.set("cg_spot2", spot2); }
+  if (back.includes(spot2)) { spotRoom2 = spot2; store.set("cg_spotb", spot2); }
   saveRooms(); layout(); restartRotate(); renderFavs();
   if (liveMap) applyLive();
 }
@@ -2432,6 +2446,7 @@ applyShield();
 applyCollapsed();
 render();
 restartPoll();
+window.cg.ready();          // the page started: without this the app steps in (see main.js)
 </script>
 </body>
 </html>
